@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    name: cs-fixer · phpstan · tests
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: test_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -uroot -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      # The test suite loads .env.testing (via tests/bootstrap.php) for the
+      # forced test overrides — APP_ENV, the mysql_testing connection, the
+      # sync queue and array cache. The database connection details it leaves
+      # to the environment come from here (mirrors how the container supplies
+      # them under Docker); DB_HOST points at the MySQL service above.
+      APP_KEY: base64:AckfQsyRTGtpTgpQO5x/x9tXvR6Rsh/dbjbjXQ1hG9c=
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: root
+      DB_DATABASE: test_test
+      TEST_DB_DATABASE: test_test
+      BASE_URL: http://localhost:8090
+      DEFAULT_PASSWORD: '123456'
+      JWT_TTL: '3600'
+      JWT_REFRESH_TTL: '2592000'
+      LOGIN_RATE_LIMIT_ATTEMPTS: '5'
+      LOGIN_RATE_LIMIT_WINDOW: '60'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: imagick, pdo_mysql, mysqli, pcntl, dom, xml
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      # --- static gates first: fast feedback, no database needed ---
+      - name: Code style (PHP CS Fixer)
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+
+      - name: Static analysis (PHPStan / Larastan)
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+      # --- tests: migrate the test DB, then run the suite ---
+      - name: Run migrations
+        run: php artisan migrate --force --database=mysql_testing
+
+      - name: Run tests
+        run: php artisan test

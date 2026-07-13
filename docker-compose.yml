@@ -1,0 +1,91 @@
+services:
+  web:
+    build:
+      context: .
+      target: dev
+    image: laravel-app:dev
+    env_file:
+      - .env
+    ports:
+      - "8090:80"
+    volumes:
+      - ./:/var/www/html
+    working_dir: /var/www/html
+    networks:
+      - laravel-network
+
+  # Runs the Laravel scheduler (routes/console.php). Reuses the web image (same
+  # `image:` name → built once) and the same code mount + env, but its
+  # entrypoint runs cron instead of Apache; `* * * * * php artisan schedule:run`
+  # is the single cron line, and Laravel's own scheduler decides what actually
+  # fires (currently just the daily `refresh-token:prune`).
+  cron:
+    image: laravel-app:dev
+    build:
+      context: .
+      target: dev
+    env_file:
+      - .env
+    volumes:
+      - ./:/var/www/html
+    working_dir: /var/www/html
+    entrypoint: ["sh", "/var/www/html/docker/cron/entrypoint.sh"]
+    depends_on:
+      - db
+    networks:
+      - laravel-network
+
+  # Long-running background worker: continuously processes queued jobs from the
+  # `jobs` table (database queue driver). Reuses the web image (same `image:`
+  # name → built once) + code mount + env; its entrypoint is the worker loop
+  # instead of Apache, and it restarts so it stays up.
+  worker:
+    image: laravel-app:dev
+    build:
+      context: .
+      target: dev
+    env_file:
+      - .env
+    volumes:
+      - ./:/var/www/html
+    working_dir: /var/www/html
+    entrypoint: ["php", "artisan", "queue:work", "--tries=3"]
+    restart: unless-stopped
+    depends_on:
+      - db
+    networks:
+      - laravel-network
+
+  db:
+    image: mysql:8.0
+    env_file:
+      - .env
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+      MYSQL_DATABASE: ${DB_DATABASE}
+    ports:
+      - "3310:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+    networks:
+      - laravel-network
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    ports:
+      - "8091:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER:
+      PMA_PASSWORD:
+      UPLOAD_LIMIT: 100M
+    depends_on:
+      - db
+    networks:
+      - laravel-network
+
+networks:
+  laravel-network:
+
+volumes:
+  db-data:

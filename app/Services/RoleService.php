@@ -1,0 +1,218 @@
+<?php
+
+namespace App\Services;
+
+use App\Contracts\Service\AccessControlInterface;
+use App\Contracts\Service\RoleServiceInterface;
+use App\Contracts\Service\TransactionRunnerInterface;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Repositories\RoleRepository;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * Role composition and assignment. Two safety rules live here:
+ *
+ * - anti-escalation: a caller with only `role.assign` may not grant or revoke
+ *   roles that themselves carry `role.manage`/`role.assign` — an admin can
+ *   hand out moderator-like roles but can never mint or demote admins;
+ * - the last-role-manager invariant: no mutation (role delete/re-composition,
+ *   assignment change, user deletion) may leave the system without a single
+ *   user holding `role.manage`.
+ */
+readonly class RoleService extends BaseCrudService implements RoleServiceInterface
+{
+    /** roles carrying any of these are "privileged" for the anti-escalation rule */
+    private const array PRIVILEGED_PERMISSIONS = [Permission::ROLE_MANAGE, Permission::ROLE_ASSIGN];
+
+    public function __construct(
+        private RoleRepository $roles,
+        private AccessControlInterface $access,
+        private TransactionRunnerInterface $tx,
+    ) {
+        parent::__construct($roles);
+    }
+
+    protected function modelClass(): string
+    {
+        return Role::class;
+    }
+
+    public function create(array $data): Model
+    {
+        [$data, $permissions] = $this->extractPermissions($data);
+
+        // role row + its permission links are one atomic change
+        return $this->tx->run(function () use ($data, $permissions): Model {
+            /** @var Role $role */
+            $role = parent::create($data);
+            $this->syncPermissionsIfValid($role, $permissions);
+
+            return $role;
+        });
+    }
+
+    /**
+     * @throws NotFoundHttpException
+     * @throws ConflictHttpException
+     * @throws ValidationException
+     */
+    public function update(int $id, array $data): Model
+    {
+        /** @var Role $role */
+        $role = $this->findOrFail($id);
+
+        if ($role->is_system && isset($data['name']) && $data['name'] !== $role->name) {
+            throw ValidationException::withMessages(['name' => ['A system role cannot be renamed.']]);
+        }
+
+        [$data, $permissions] = $this->extractPermissions($data);
+
+        return $this->tx->run(function () use ($id, $data, $permissions): Model {
+            if ($permissions !== null && !in_array(Permission::ROLE_MANAGE, $permissions, true)) {
+                $this->roles->lockManageHolders();
+                $this->assertNotLastManageSource(excludeRoleId: $id);
+            }
+
+            /** @var Role $role */
+            $role = parent::update($id, $data);
+            $this->syncPermissionsIfValid($role, $permissions);
+
+            return $role;
+        });
+    }
+
+    /**
+     * @throws NotFoundHttpException
+     * @throws ConflictHttpException
+     */
+    public function delete(int $id): void
+    {
+        /** @var Role $role */
+        $role = $this->findOrFail($id);
+
+        if ($role->is_system) {
+            throw new ConflictHttpException('A system role cannot be deleted.');
+        }
+
+        $this->tx->run(function () use ($role): void {
+            $this->roles->lockManageHolders();
+            $this->assertNotLastManageSource(excludeRoleId: (int) $role->id);
+
+            // the FK cascades clean up role_permission and user_role rows
+            $this->repository->delete($role);
+        });
+    }
+
+    public function getUserRoles(int $userId): array
+    {
+        return $this->roles->findByUser($userId);
+    }
+
+    public function assignRoles(int $userId, array $roleNames): array
+    {
+        $newRoles = $this->roles->findByNames($roleNames);
+        $newIds = array_map(static fn (Role $role): int => (int) $role->id, $newRoles);
+        $currentIds = array_map(
+            static fn (Role $role): int => (int) $role->id,
+            $this->roles->findByUser($userId)
+        );
+
+        $changedIds = array_merge(
+            array_diff($currentIds, $newIds),
+            array_diff($newIds, $currentIds)
+        );
+
+        return $this->tx->run(function () use ($userId, $newRoles, $newIds, $currentIds, $changedIds): array {
+            if (!$this->access->can(Permission::ROLE_MANAGE)
+                && $this->roles->anyGrants($changedIds, self::PRIVILEGED_PERMISSIONS)
+            ) {
+                throw new AccessDeniedHttpException('Only a role manager can grant or revoke privileged roles.');
+            }
+
+            if ($this->roles->anyGrants($currentIds, [Permission::ROLE_MANAGE])
+                && !$this->roles->anyGrants($newIds, [Permission::ROLE_MANAGE])
+            ) {
+                $this->roles->lockManageHolders();
+                $this->assertNotLastManageSource(excludeUserId: $userId);
+            }
+
+            $this->roles->setUserRoles($userId, $newIds);
+
+            return $newRoles;
+        });
+    }
+
+    public function assertUserManageable(int $userId): void
+    {
+        if (!$this->access->can(Permission::ROLE_MANAGE)
+            && $this->roles->userHasPermission($userId, Permission::ROLE_MANAGE)
+        ) {
+            throw new AccessDeniedHttpException('Only a role manager can modify this user.');
+        }
+    }
+
+    public function assertUserRemovable(int $userId): void
+    {
+        $this->assertUserManageable($userId);
+
+        if ($this->roles->userHasPermission($userId, Permission::ROLE_MANAGE)) {
+            $this->assertNotLastManageSource(excludeUserId: $userId);
+        }
+    }
+
+    /**
+     * Persists the role's new permission set, but only when it was actually
+     * sent (`null` = untouched).
+     *
+     * @param string[]|null $permissions
+     */
+    private function syncPermissionsIfValid(Role $role, ?array $permissions): void
+    {
+        if ($permissions !== null) {
+            $this->roles->syncPermissions($role->id, $permissions);
+        }
+    }
+
+    /**
+     * Splits the validated request data into model attributes and the
+     * permission-name list (null when the request did not send it at all,
+     * so partial updates leave the set untouched).
+     *
+     * @return array{0: array, 1: ?string[]}
+     */
+    private function extractPermissions(array $data): array
+    {
+        if (!array_key_exists('permissions', $data)) {
+            return [$data, null];
+        }
+
+        $permissions = array_map('strval', (array) $data['permissions']);
+        unset($data['permissions']);
+
+        return [$data, $permissions];
+    }
+
+    /**
+     * The invariant check: pretending the given role/user is gone, someone
+     * must still hold `role.manage`.
+     *
+     * @throws ConflictHttpException
+     */
+    private function assertNotLastManageSource(?int $excludeRoleId = null, ?int $excludeUserId = null): void
+    {
+        $holders = $this->roles->countPermissionHolders(
+            Permission::ROLE_MANAGE,
+            excludeRoleId: $excludeRoleId,
+            excludeUserId: $excludeUserId,
+        );
+
+        if ($holders === 0) {
+            throw new ConflictHttpException('The system would be left without a role manager.');
+        }
+    }
+}

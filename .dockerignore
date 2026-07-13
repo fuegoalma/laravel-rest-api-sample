@@ -1,0 +1,31 @@
+.git
+.github
+.idea
+.vscode
+/vendor
+/node_modules
+/tests
+.env
+.env.*
+!.env.example
+.php-cs-fixer.cache
+
+# runtime-written directories: their *contents* are build-time noise (and can
+# be root-owned by the running container, breaking the build context read).
+# The empty dirs are recreated by the Dockerfile / setup.sh with the right
+# ownership.
+/storage/app/testing
+/storage/logs/*
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/views/*
+/public/uploads/*
+/public/storage
+/bootstrap/cache/*
+
+# yii2-version is the historical reference implementation, never part of the
+# Laravel image.
+/yii2-version
+
+*.md
+!README.md

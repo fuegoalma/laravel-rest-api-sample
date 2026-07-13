@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <!--
+        Test configuration lives in .env.testing, loaded mutably by
+        tests/bootstrap.php (see that file for why it can't come from a
+        <php><env> block here: docker-compose injects the container's own
+        environment, which would otherwise win). .env.testing points the suite
+        at the isolated `mysql_testing` database, the `sync` queue and the
+        `array` cache.
+    -->
+</phpunit>

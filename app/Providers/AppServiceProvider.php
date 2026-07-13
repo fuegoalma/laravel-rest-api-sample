@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Providers;
+
+use App\Contracts\Repository\ApiRepositoryInterface;
+use App\Contracts\Service\AccessControlInterface;
+use App\Contracts\Service\AlbumServiceInterface;
+use App\Contracts\Service\ApiServiceInterface;
+use App\Contracts\Service\AuthServiceInterface;
+use App\Contracts\Service\HealthServiceInterface;
+use App\Contracts\Service\PermissionServiceInterface;
+use App\Contracts\Service\PhotoServiceInterface;
+use App\Contracts\Service\RoleServiceInterface;
+use App\Contracts\Service\TransactionRunnerInterface;
+use App\Http\Controllers\Api\RolesController;
+use App\Http\Controllers\Api\UsersController;
+use App\Http\Middleware\LoginRateLimiter;
+use App\Repositories\AlbumRepository;
+use App\Repositories\PhotoRepository;
+use App\Repositories\UserRepository;
+use App\Services\AccessControlService;
+use App\Services\AlbumService;
+use App\Services\AuthService;
+use App\Services\DbTransactionRunner;
+use App\Services\HealthService;
+use App\Services\ImageProcessor;
+use App\Services\JwtService;
+use App\Services\PermissionService;
+use App\Services\PhotoService;
+use App\Services\RefreshTokenService;
+use App\Services\RoleService;
+use App\Services\UserService;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ServiceProvider;
+use League\Flysystem\Filesystem;
+use League\Flysystem\FilesystemOperator;
+use League\Flysystem\Local\LocalFilesystemAdapter;
+
+class AppServiceProvider extends ServiceProvider
+{
+    /**
+     * Register any application services.
+     */
+    public function register(): void
+    {
+        // single source of JWT config: JwtService (access tokens) and the
+        // JWT_REFRESH_TTL-driven RefreshTokenService both resolve through this
+        $this->app->singleton(JwtService::class, static fn (): JwtService => new JwtService(
+            secret: (string) config('jwt.secret'),
+            ttl: (int) config('jwt.ttl'),
+        ));
+
+        $this->app->when(RefreshTokenService::class)
+            ->needs('$ttl')
+            ->give(static fn () => (int) config('jwt.refresh_ttl'));
+
+        // single source of rate-limiting config (brute-force protection on login)
+        $this->app->when(LoginRateLimiter::class)
+            ->needs('$maxAttempts')
+            ->give(static fn () => (int) config('params.login_rate_limit_attempts'));
+        $this->app->when(LoginRateLimiter::class)
+            ->needs('$window')
+            ->give(static fn () => (int) config('params.login_rate_limit_window'));
+
+        // Photo storage behind Flysystem: local disk by default, rooted so
+        // uploads/albums/<id>/<file>.webp is served straight from the public
+        // web root (matches PhotoUrlBuilder's URL shape with no /storage/
+        // prefix). Swap for an AwsS3V3Adapter to move uploads to S3 — no
+        // application code changes, since everything depends on
+        // FilesystemOperator. The testing environment roots this under
+        // storage/ instead (see photoUploadRoot()) so uploads never touch
+        // the public web root.
+        $this->app->singleton(
+            FilesystemOperator::class,
+            static fn (): FilesystemOperator => new Filesystem(new LocalFilesystemAdapter(self::photoUploadRoot()))
+        );
+
+        $this->app->singleton(ImageProcessor::class);
+
+        // permission checks for the current user; concrete repositories autowire
+        $this->app->bind(AccessControlInterface::class, AccessControlService::class);
+        // atomic multi-row operations (RBAC mutations, user teardown) run through this
+        $this->app->bind(TransactionRunnerInterface::class, DbTransactionRunner::class);
+
+        // 'db' is a container-managed singleton already, so ConnectionInterface
+        // resolves the default connection automatically
+        $this->app->bind(ConnectionInterface::class, static fn () => DB::connection());
+
+        $this->app->bind(AlbumServiceInterface::class, AlbumService::class);
+        $this->app->bind(PhotoServiceInterface::class, PhotoService::class);
+        $this->app->bind(RoleServiceInterface::class, RoleService::class);
+        $this->app->bind(AuthServiceInterface::class, AuthService::class);
+        $this->app->bind(HealthServiceInterface::class, HealthService::class);
+        $this->app->bind(PermissionServiceInterface::class, PermissionService::class);
+
+        // ApiRepositoryInterface is too generic for a single default binding
+        // — each concrete service is wired to its matching repository
+        // explicitly (mirrors Yii2's config/di.php positional wiring, but
+        // resolved by type here). RoleService is excluded: its constructor
+        // type-hints the concrete RoleRepository directly, so no contextual
+        // binding is needed there.
+        $this->app->when(AlbumService::class)->needs(ApiRepositoryInterface::class)->give(AlbumRepository::class);
+        $this->app->when(PhotoService::class)->needs(ApiRepositoryInterface::class)->give(PhotoRepository::class);
+        $this->app->when(UserService::class)->needs(ApiRepositoryInterface::class)->give(UserRepository::class);
+
+        // UsersController/RolesController type-hint the generic
+        // ApiServiceInterface (their base class's constructor parameter, like
+        // Yii2's ApiController) rather than a concrete interface, so they
+        // need contextual binding too. AlbumsController/PhotosController
+        // instead type-hint their own concrete *ServiceInterface directly and
+        // forward it to the parent constructor, which resolves without any
+        // binding here.
+        $this->app->when(UsersController::class)->needs(ApiServiceInterface::class)->give(UserService::class);
+        $this->app->when(RolesController::class)->needs(ApiServiceInterface::class)->give(RoleService::class);
+    }
+
+    /**
+     * Bootstrap any application services.
+     */
+    public function boot(): void
+    {
+        // We already have our own {success,data,code} envelope
+        // (WrapJsonEnvelope); without this, a controller action that returns
+        // a JsonResource directly (resolved via Route::toResponse()) gets an
+        // extra automatic {"data": ...} wrap on top of it.
+        JsonResource::withoutWrapping();
+    }
+
+    public static function photoUploadRoot(): string
+    {
+        // Keyed off the DB connection rather than app()->environment('testing'):
+        // the test run is precisely the one wired to the isolated mysql_testing
+        // database (phpunit.xml), and rooting uploads under storage/ there keeps
+        // test artifacts out of the public web root. Every other run serves
+        // uploads straight from public/uploads/albums so PhotoUrlBuilder's URLs
+        // resolve with no /storage/ prefix.
+        return config('database.default') === 'mysql_testing'
+            ? storage_path('app/testing/uploads/albums')
+            : public_path('uploads/albums');
+    }
+}

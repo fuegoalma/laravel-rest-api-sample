@@ -1,0 +1,13 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 5
+    paths:
+        - app
+        - config
+        - database
+        - routes
+    # the app config array and other framework-typed callables occasionally
+    # need a wider signature than the base level infers; keep the level honest
+    # by fixing real type errors rather than lowering it or adding broad ignores
