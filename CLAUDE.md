@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Laravel (latest) REST API for **users, albums and photos** with JWT authentication, a custom flat RBAC layer, Imagick-based photo processing, and a unified `{success, data, code}` response envelope. PHP 8.4, MySQL 8, everything runs inside Docker (Compose **v2** — invoke it as `docker compose`, with a space, not the legacy `docker-compose`) — all PHP/artisan commands must be executed through `docker compose exec web` (use the `Makefile` shortcuts below, e.g. `make test` instead of typing the full command).
+Laravel (latest) REST API for **users, albums and photos** with JWT authentication, a custom flat RBAC layer, Imagick-based photo processing, and a unified `{success, data, code}` response envelope. PHP 8.5, MySQL 8, everything runs inside Docker (Compose **v2** — invoke it as `docker compose`, with a space, not the legacy `docker-compose`) — all PHP/artisan commands must be executed through `docker compose exec web` (use the `Makefile` shortcuts below, e.g. `make test` instead of typing the full command).
 
 The environment is defined by a single multi-stage `Dockerfile` (`base` → `dev` → `prod`); the **Imagick** extension (used for photo uploads) plus `pdo_mysql`/`mysqli`/`pcntl` (the queue worker's graceful shutdown) and Composer are baked into the `base` stage. `docker-compose.yml` builds the `dev` stage (`target: dev`) and bind-mounts the project directory, so `composer install` and the code live on the host and container startup is instant; the CD pipeline builds the self-contained `prod` stage. Keep the `Dockerfile`'s `base` stage as the single source of truth for the runtime — don't reintroduce runtime extension installs in compose.
 
@@ -15,7 +15,7 @@ Alongside `web` there are two supporting services that reuse the same image (sha
 
 `make rebuild` builds the image and (re)starts `web`, `cron` and `worker`.
 
-> This project was migrated from a Yii2 implementation; the original still lives in `yii2-version/` as historical reference and will be removed. PHP is pinned to **8.4** (not 8.5): PHP 8.5's `ext-dom` gained a hard build dependency on a bundled `lexbor` extension that `docker-php-ext-install` cannot produce as a loadable module on Debian trixie, and `ext-dom` is required by PHPUnit.
+> This project was migrated from a Yii2 implementation; the original still lives in `yii2-version/` as historical reference and will be removed. Runs on PHP **8.5**: the `ext-dom`/`lexbor` build issue that blocks a standalone `docker-php-ext-install dom` on Debian trixie doesn't affect this project — the official `php:8.5-apache` image ships `dom`/`lexbor` built in, and this Dockerfile never builds `dom` from source. `ext-dom` is required at runtime by PHPUnit, `laravel/pao`, and `tijsverkoyen/css-to-inline-styles` (via `symfony/mailer`).
 
 ## Codebase Navigation (CodeGraph) and rtk — mandatory tooling
 
@@ -136,9 +136,11 @@ PHPUnit (`tests/Unit`, `tests/Feature`). **Test config comes from `.env.testing`
 
 Keep the CI steps in sync with the `Makefile` targets (`cs-check`, `stan`, `test`) — they must stay runnable both ways.
 
+**Agent-optimized test output**: `laravel/pao` (dev-only; `--no-dev` prod builds exclude it) sits on top of PHPUnit and, when it detects it's being driven by an AI coding agent, replaces `php artisan test`'s verbose output with compact structured JSON — same underlying PHPUnit run, no framework change. Detection normally reads the calling process's environment, which doesn't cross the `docker compose exec web` boundary, so the `Makefile`'s `test`/`test-unit`/`test-functional`/`test-one` targets force it on with `PAO_FORCE=1`; a human running those same targets from a terminal still gets the compact output as a result — use `PAO_DISABLE=1 make test ...` if you need the verbose form back. CI (`.github/workflows/ci.yml`) does **not** set `PAO_FORCE`, so `php artisan test` there stays human-readable in the logs.
+
 ## CI/CD & Static Analysis
 
-**CI** (`.github/workflows/ci.yml`) runs on every push and pull request: `composer install`, then three gates — PHP CS Fixer (`--dry-run`), PHPStan/Larastan (level 5, `--memory-limit=512M`), and the full PHPUnit suite (`php artisan migrate --database=mysql_testing`, then `php artisan test`) against a MySQL 8 service. It runs natively on the runner (PHP 8.4 + Imagick via `shivammathur/setup-php`, with `dom`/`xml` for PHPUnit), not through Docker; DB/JWT/rate-limit config is passed as workflow `env:` (the DB connection details the test suite leaves to the environment; the throwaway `JWT_SECRET` comes from `.env.testing`, loaded mutably).
+**CI** (`.github/workflows/ci.yml`) runs on every push and pull request: `composer install`, then three gates — PHP CS Fixer (`--dry-run`), PHPStan/Larastan (level 5, `--memory-limit=512M`), and the full PHPUnit suite (`php artisan migrate --database=mysql_testing`, then `php artisan test`) against a MySQL 8 service. It runs natively on the runner (PHP 8.5 + Imagick via `shivammathur/setup-php`, with `dom`/`xml` for PHPUnit), not through Docker; DB/JWT/rate-limit config is passed as workflow `env:` (the DB connection details the test suite leaves to the environment; the throwaway `JWT_SECRET` comes from `.env.testing`, loaded mutably).
 
 **CD** (`.github/workflows/cd.yml`) is chained to CI via `workflow_run` (triggers only after the **CI** workflow completes on `master`) and both its jobs guard on `github.event.workflow_run.conclusion == 'success'`, so a red CI never deploys. Two jobs: `build-image` builds the `prod` stage of the multi-stage `Dockerfile` (`composer install --no-dev` + baked app code, on top of the shared `base` stage) with buildx + GHA layer cache, then smoke-tests it (`php --version` inside the image); `deploy` runs through a `production` GitHub Environment (so it shows in the repo's Environments/Deployments tab) but the actual release is **simulated** (echoed steps) — this sample deliberately provisions no real server. The image is built with `push: false`/`load: true` (never pushed to a registry).
 

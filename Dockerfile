@@ -9,16 +9,15 @@
 #          in, no volumes. Built by the CD pipeline (`target: prod`).
 
 # ---- base: shared runtime -------------------------------------------------
-# Pinned to 8.4 rather than 8.5 (the version this app is otherwise developed
-# against): PHP 8.5's ext-dom added a hard build dependency on a bundled
-# `lexbor` HTML5-parser extension that only supports static linking into a
-# from-scratch PHP build — `docker-php-ext-install` (single-extension builds
-# against the prebuilt php:8.5-apache image) cannot produce a loadable
-# lexbor.so, and no system `liblexbor` package exists on Debian trixie yet.
-# ext-dom is required at runtime by PHPUnit (it parses phpunit.xml). PHP 8.4
-# ships dom/xml/SimpleXML/PDO built in already, sidestepping the issue
-# entirely; revisit once upstream/Debian ships a fix.
-FROM php:8.4-apache AS base
+# PHP 8.5's ext-dom gained a hard build dependency on a bundled `lexbor`
+# HTML5-parser extension, but that only bites a *standalone*
+# `docker-php-ext-install dom` build (no loadable lexbor.so can be produced
+# against the prebuilt php:8.5-apache image on Debian trixie) — this Dockerfile
+# never runs that command. The official php:8.5-apache image ships dom/xml/
+# SimpleXML/PDO/lexbor built in already, so ext-dom (needed at runtime by
+# PHPUnit/laravel/pao and by tijsverkoyen/css-to-inline-styles via
+# symfony/mailer) just works.
+FROM php:8.5-apache AS base
 
 # System deps + PHP extensions (imagick for photo uploads, pdo_mysql/mysqli for
 # DB, pcntl so the queue worker can shut down gracefully on SIGTERM; dom/xml

@@ -1,5 +1,9 @@
 DC  := docker compose
 WEB := $(DC) exec -T web
+# laravel/pao only detects an AI agent via the calling process's own
+# environment, which docker compose exec does not forward into the container
+# — force it on so `make test*` gets pao's compact output when run by an agent.
+WEB_PAO := $(DC) exec -T -e PAO_FORCE=1 web
 
 .PHONY: help init setup up down restart rebuild logs sh \
         migrate migrate-main migrate-test \
@@ -77,16 +81,16 @@ rbac-assign:
 	$(WEB) php artisan rbac:assign "$(role)" "$(email)"
 
 test:
-	$(WEB) php artisan test
+	$(WEB_PAO) php artisan test
 
 test-unit:
-	$(WEB) php artisan test --testsuite=Unit
+	$(WEB_PAO) php artisan test --testsuite=Unit
 
 test-functional:
-	$(WEB) php artisan test --testsuite=Feature
+	$(WEB_PAO) php artisan test --testsuite=Feature
 
 test-one:
-	$(WEB) php artisan test --filter="$(class)"
+	$(WEB_PAO) php artisan test --filter="$(class)"
 
 cs-check:
 	$(WEB) php vendor/bin/php-cs-fixer fix --dry-run --diff
