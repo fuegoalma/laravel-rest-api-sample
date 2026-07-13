@@ -284,6 +284,7 @@ The project ships a two-stage GitHub Actions pipeline — the two badges at the 
 │   ├── Models/             # Eloquent models (User, Album, Photo, Role, Permission, …)
 │   ├── Providers/          # AppServiceProvider (DI bindings: Flysystem, RBAC, …)
 │   ├── Repositories/       # Repository layer (all Eloquent DB access)
+│   ├── Rules/              # Reusable validation rules (e.g. AllExistInColumn)
 │   └── Services/           # Service layer (business logic: Auth, RBAC, Photo, Image, JWT, …)
 ├── bootstrap/app.php       # Routing (apiPrefix: ''), middleware and exception wiring
 ├── config/                 # Application configuration (jwt.php, params.php, cors.php, …)
