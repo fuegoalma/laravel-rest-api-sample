@@ -3,7 +3,6 @@
 namespace Tests\Unit;
 
 use App\Contracts\Service\AccessControlInterface;
-use App\Contracts\Service\TransactionRunnerInterface;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Repositories\RoleRepository;
@@ -12,9 +11,12 @@ use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Tests\Unit\Concerns\InteractsWithTransactions;
 
 class RoleServiceTest extends TestCase
 {
+    use InteractsWithTransactions;
+
     private RoleService $service;
     private RoleRepository $rolesMock;
     private AccessControlInterface $accessMock;
@@ -25,21 +27,6 @@ class RoleServiceTest extends TestCase
         $this->rolesMock = $this->createMock(RoleRepository::class);
         $this->accessMock = $this->createMock(AccessControlInterface::class);
         $this->service = new RoleService($this->rolesMock, $this->accessMock, $this->immediateTx());
-    }
-
-    /**
-     * A transaction runner that just executes the operation, so the service's
-     * logic can be unit-tested without a database. Production wraps it in a real
-     * DB transaction ({@see \App\Services\DbTransactionRunner}).
-     */
-    private function immediateTx(): TransactionRunnerInterface
-    {
-        return new class () implements TransactionRunnerInterface {
-            public function run(callable $operation): mixed
-            {
-                return $operation();
-            }
-        };
     }
 
     // ==================== create ====================

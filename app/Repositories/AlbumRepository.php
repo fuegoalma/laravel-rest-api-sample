@@ -4,6 +4,9 @@ namespace App\Repositories;
 
 use App\Models\Album;
 
+/**
+ * @extends BaseRepository<Album>
+ */
 class AlbumRepository extends BaseRepository
 {
     protected function modelClass(): string
@@ -23,7 +26,7 @@ class AlbumRepository extends BaseRepository
 
     public function findByTitles(array $titles): array
     {
-        return Album::query()->whereIn('title', $titles)->get()->all();
+        return $this->findByColumnIn('title', $titles);
     }
 
     /**
@@ -43,10 +46,6 @@ class AlbumRepository extends BaseRepository
      */
     public function deleteByIds(array $ids): int
     {
-        if ($ids === []) {
-            return 0;
-        }
-
-        return $this->deleteInBatches(['id' => $ids]);
+        return $this->deleteInBatchesBy('id', $ids);
     }
 }

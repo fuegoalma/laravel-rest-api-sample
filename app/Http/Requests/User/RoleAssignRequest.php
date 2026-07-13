@@ -4,7 +4,7 @@ namespace App\Http\Requests\User;
 
 use App\Http\Requests\ApiFormRequest;
 use App\Models\Role;
-use Illuminate\Validation\Validator;
+use App\Rules\AllExistInColumn;
 
 /**
  * Body of `PUT /users/<id>/roles`: the full replacement role set. An empty
@@ -16,24 +16,8 @@ class RoleAssignRequest extends ApiFormRequest
     public function rules(): array
     {
         return [
-            'roles' => ['present', 'array'],
+            'roles' => ['bail', 'present', 'array', new AllExistInColumn(Role::class, 'name', 'Unknown role name(s).')],
         ];
-    }
-
-    public function withValidator(Validator $validator): void
-    {
-        $validator->after(function (Validator $validator): void {
-            if ($validator->errors()->has('roles')) {
-                return;
-            }
-
-            $names = array_unique(array_map('strval', (array) $this->input('roles', [])));
-            $known = $names === [] ? 0 : Role::query()->whereIn('name', $names)->count();
-
-            if ($known !== count($names)) {
-                $validator->errors()->add('roles', 'Unknown role name(s).');
-            }
-        });
     }
 
     /**

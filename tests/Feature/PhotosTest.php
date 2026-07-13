@@ -289,14 +289,12 @@ class PhotosTest extends TestCase
             'source' => 'photo',
         ]);
 
-        $dir = $this->uploadRoot().'/'.$albumId;
-        @mkdir($dir, 0777, true);
-        file_put_contents($dir.'/gone.webp', 'binary');
+        $path = $this->createAlbumFile($albumId, 'gone.webp', 'binary');
 
         $this->deleteJson('/photos/'.$photoId)->assertStatus(204);
 
         $this->dontSeeInTable('photos', ['id' => $photoId]);
-        $this->assertFileDoesNotExist($dir.'/gone.webp');
+        $this->assertFileDoesNotExist($path);
     }
 
     // ==================== ACCESS (RBAC) ====================
@@ -418,31 +416,6 @@ class PhotosTest extends TestCase
     }
 
     // ==================== helpers ====================
-
-    private function uploadRoot(): string
-    {
-        return storage_path('app/testing/uploads/albums');
-    }
-
-    private function insertAlbum(?int $ownerId = null, array $overrides = []): int
-    {
-        $ownerId ??= $this->insertUser(['email' => 'owner+'.uniqid('', true).'@example.com']);
-
-        return $this->insertRecord('albums', array_merge([
-            'user_id' => $ownerId,
-            'title' => 'Album '.uniqid('', true),
-        ], $overrides));
-    }
-
-    private function insertPhoto(int $albumId, array $overrides = []): int
-    {
-        return $this->insertRecord('photos', array_merge([
-            'album_id' => $albumId,
-            'title' => 'Photo '.uniqid('', true),
-            'file_name' => uniqid('', true).'.webp',
-            'source' => 'photo',
-        ], $overrides));
-    }
 
     private function createImageFixture(int $width, int $height): UploadedFile
     {

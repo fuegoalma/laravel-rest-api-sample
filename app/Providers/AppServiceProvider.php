@@ -3,20 +3,28 @@
 namespace App\Providers;
 
 use App\Contracts\Repository\ApiRepositoryInterface;
+use App\Contracts\Repository\PermissionRepositoryInterface;
+use App\Contracts\Repository\RefreshTokenRepositoryInterface;
 use App\Contracts\Service\AccessControlInterface;
 use App\Contracts\Service\AlbumServiceInterface;
 use App\Contracts\Service\ApiServiceInterface;
 use App\Contracts\Service\AuthServiceInterface;
 use App\Contracts\Service\HealthServiceInterface;
+use App\Contracts\Service\ImageProcessorInterface;
+use App\Contracts\Service\JwtServiceInterface;
 use App\Contracts\Service\PermissionServiceInterface;
 use App\Contracts\Service\PhotoServiceInterface;
+use App\Contracts\Service\RefreshTokenServiceInterface;
 use App\Contracts\Service\RoleServiceInterface;
 use App\Contracts\Service\TransactionRunnerInterface;
+use App\Contracts\Service\UserServiceInterface;
 use App\Http\Controllers\Api\RolesController;
 use App\Http\Controllers\Api\UsersController;
 use App\Http\Middleware\LoginRateLimiter;
 use App\Repositories\AlbumRepository;
+use App\Repositories\PermissionRepository;
 use App\Repositories\PhotoRepository;
+use App\Repositories\RefreshTokenRepository;
 use App\Repositories\UserRepository;
 use App\Services\AccessControlService;
 use App\Services\AlbumService;
@@ -51,10 +59,18 @@ class AppServiceProvider extends ServiceProvider
             secret: (string) config('jwt.secret'),
             ttl: (int) config('jwt.ttl'),
         ));
+        $this->app->singleton(
+            JwtServiceInterface::class,
+            static fn ($app): JwtServiceInterface => $app->make(JwtService::class)
+        );
 
         $this->app->when(RefreshTokenService::class)
             ->needs('$ttl')
             ->give(static fn () => (int) config('jwt.refresh_ttl'));
+        $this->app->bind(RefreshTokenServiceInterface::class, RefreshTokenService::class);
+        $this->app->bind(RefreshTokenRepositoryInterface::class, RefreshTokenRepository::class);
+        $this->app->bind(PermissionRepositoryInterface::class, PermissionRepository::class);
+        $this->app->bind(UserServiceInterface::class, UserService::class);
 
         // single source of rate-limiting config (brute-force protection on login)
         $this->app->when(LoginRateLimiter::class)
@@ -78,6 +94,10 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->singleton(ImageProcessor::class);
+        $this->app->singleton(
+            ImageProcessorInterface::class,
+            static fn ($app): ImageProcessorInterface => $app->make(ImageProcessor::class)
+        );
 
         // permission checks for the current user; concrete repositories autowire
         $this->app->bind(AccessControlInterface::class, AccessControlService::class);

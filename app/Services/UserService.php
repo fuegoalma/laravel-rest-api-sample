@@ -5,10 +5,11 @@ namespace App\Services;
 use App\Contracts\Repository\ApiRepositoryInterface;
 use App\Contracts\Service\AlbumServiceInterface;
 use App\Contracts\Service\TransactionRunnerInterface;
+use App\Contracts\Service\UserServiceInterface;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
-readonly class UserService extends BaseCrudService
+readonly class UserService extends BaseCrudService implements UserServiceInterface
 {
     public function __construct(
         ApiRepositoryInterface $repository,

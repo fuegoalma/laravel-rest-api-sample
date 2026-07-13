@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\Repository\ApiRepositoryInterface;
+use App\Contracts\Service\ImageProcessorInterface;
 use App\Contracts\Service\PhotoServiceInterface;
 use App\DTOs\SearchCriteria;
 use App\Exceptions\ImageProcessingException;
@@ -19,7 +20,7 @@ readonly class PhotoService extends BaseCrudService implements PhotoServiceInter
     public function __construct(
         ApiRepositoryInterface $repository,
         private AlbumRepository $albumRepository,
-        private ImageProcessor $imageProcessor,
+        private ImageProcessorInterface $imageProcessor,
     ) {
         parent::__construct($repository);
     }

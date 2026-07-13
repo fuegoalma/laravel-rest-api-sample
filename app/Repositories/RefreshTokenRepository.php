@@ -2,6 +2,7 @@
 
 namespace App\Repositories;
 
+use App\Contracts\Repository\RefreshTokenRepositoryInterface;
 use App\Models\RefreshToken;
 use Illuminate\Support\Carbon;
 
@@ -10,7 +11,7 @@ use Illuminate\Support\Carbon;
  * this is not a REST collection, so it only exposes the focused lookups and
  * bulk revocations the auth flow needs.
  */
-class RefreshTokenRepository
+class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 {
     public function findByHash(string $hash): ?RefreshToken
     {

@@ -2,8 +2,6 @@
 
 namespace App\Http\Requests\Role;
 
-use Illuminate\Validation\Rule;
-
 /**
  * All fields are optional: PUT/PATCH allow partial updates. The name must
  * stay unique, excluding the record being updated (renaming a system role is
@@ -13,11 +11,9 @@ class RoleUpdateRequest extends RoleFormRequest
 {
     public function rules(): array
     {
-        return array_merge(parent::rules(), [
-            'name' => [
-                'sometimes', 'string', 'max:64',
-                Rule::unique('roles', 'name')->ignore($this->route('id')),
-            ],
-        ]);
+        $rules = parent::rules();
+        $rules['name'] = ['sometimes', ...$this->nameRules(), $this->uniqueIgnoringSelf('roles', 'name')];
+
+        return $rules;
     }
 }

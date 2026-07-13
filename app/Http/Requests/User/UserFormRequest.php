@@ -11,13 +11,22 @@ use App\Http\Requests\ApiFormRequest;
  */
 abstract class UserFormRequest extends ApiFormRequest
 {
-    public function rules(): array
+    /**
+     * Field type/length constraints without a presence rule, so create
+     * ('required') and update ('sometimes') can share this one declaration.
+     */
+    protected function fieldRules(): array
     {
         return [
-            'first_name' => ['sometimes', 'string', 'max:255'],
-            'last_name' => ['sometimes', 'string', 'max:255'],
-            'email' => ['sometimes', 'string', 'max:255', 'email'],
-            'password' => ['sometimes', 'string', 'min:6', 'max:72'],
+            'first_name' => ['string', 'max:255'],
+            'last_name' => ['string', 'max:255'],
+            'email' => ['string', 'max:255', 'email'],
+            'password' => ['string', 'min:6', 'max:72'],
         ];
+    }
+
+    public function rules(): array
+    {
+        return $this->withPresence('sometimes', $this->fieldRules());
     }
 }

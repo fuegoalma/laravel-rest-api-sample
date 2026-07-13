@@ -2,8 +2,6 @@
 
 namespace App\Http\Requests\User;
 
-use Illuminate\Validation\Rule;
-
 /**
  * All fields are optional: PUT/PATCH allow partial updates. The email must
  * stay unique, but the record being updated is excluded from the check so a
@@ -13,11 +11,9 @@ class UserUpdateRequest extends UserFormRequest
 {
     public function rules(): array
     {
-        return array_merge(parent::rules(), [
-            'email' => [
-                'sometimes', 'string', 'max:255', 'email',
-                Rule::unique('users', 'email')->ignore($this->route('id')),
-            ],
-        ]);
+        $rules = parent::rules();
+        $rules['email'][] = $this->uniqueIgnoringSelf('users', 'email');
+
+        return $rules;
     }
 }

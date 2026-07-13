@@ -2,8 +2,9 @@
 
 namespace App\Services;
 
+use App\Contracts\Repository\RefreshTokenRepositoryInterface;
+use App\Contracts\Service\RefreshTokenServiceInterface;
 use App\Models\RefreshToken;
-use App\Repositories\RefreshTokenRepository;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -17,12 +18,12 @@ use Illuminate\Support\Str;
  * issues its successor in the same family, and replaying an already-revoked
  * token is treated as theft — the whole family is revoked (reuse detection).
  */
-readonly class RefreshTokenService
+readonly class RefreshTokenService implements RefreshTokenServiceInterface
 {
     private const int TOKEN_LENGTH = 64;
 
     public function __construct(
-        private RefreshTokenRepository $repository,
+        private RefreshTokenRepositoryInterface $repository,
         private int $ttl = 2592000, // 30 days
     ) {
     }

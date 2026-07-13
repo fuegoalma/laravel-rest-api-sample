@@ -20,16 +20,9 @@ class AlbumsTest extends TestCase
     {
         $userId = $this->insertUser();
 
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'Test Album',
-        ]);
+        $albumId = $this->insertAlbum($userId, ['title' => 'Test Album']);
 
-        $this->insertRecord('photos', [
-            'album_id' => $albumId,
-            'title' => 'Test Photo',
-            'file_name' => 'image.jpg',
-        ]);
+        $this->insertPhoto($albumId, ['title' => 'Test Photo', 'file_name' => 'image.jpg']);
 
         $response = $this->getJson('/albums');
         $response->assertStatus(200);
@@ -55,8 +48,8 @@ class AlbumsTest extends TestCase
     public function testIndexFiltersByTitle(): void
     {
         $userId = $this->insertUser();
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Holiday']);
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Work']);
+        $this->insertAlbum($userId, ['title' => 'Holiday']);
+        $this->insertAlbum($userId, ['title' => 'Work']);
 
         $response = $this->getJson('/albums?title=Holi');
         $response->assertStatus(200);
@@ -73,8 +66,8 @@ class AlbumsTest extends TestCase
     {
         $userOne = $this->insertUser(['email' => 'one@example.com']);
         $userTwo = $this->insertUser(['email' => 'two@example.com']);
-        $this->insertRecord('albums', ['user_id' => $userOne, 'title' => 'Mine']);
-        $this->insertRecord('albums', ['user_id' => $userTwo, 'title' => 'Theirs']);
+        $this->insertAlbum($userOne, ['title' => 'Mine']);
+        $this->insertAlbum($userTwo, ['title' => 'Theirs']);
 
         $response = $this->getJson('/albums?user_id='.$userOne);
         $response->assertStatus(200);
@@ -90,8 +83,8 @@ class AlbumsTest extends TestCase
     public function testIndexSortsByTitleDescending(): void
     {
         $userId = $this->insertUser();
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Apple']);
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Zebra']);
+        $this->insertAlbum($userId, ['title' => 'Apple']);
+        $this->insertAlbum($userId, ['title' => 'Zebra']);
 
         $response = $this->getJson('/albums?sort=-title');
         $response->assertStatus(200);
@@ -115,17 +108,9 @@ class AlbumsTest extends TestCase
             'email' => 'jane.smith@example.com',
         ]);
 
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'My Album',
-        ]);
+        $albumId = $this->insertAlbum($userId, ['title' => 'My Album']);
 
-        $this->insertRecord('photos', [
-            'album_id' => $albumId,
-            'title' => 'First Photo',
-            'file_name' => 'image1.jpg',
-            'source' => 'seed',
-        ]);
+        $this->insertPhoto($albumId, ['title' => 'First Photo', 'file_name' => 'image1.jpg', 'source' => 'seed']);
 
         $this->getJson('/albums/'.$albumId)
             ->assertStatus(200)
@@ -201,10 +186,7 @@ class AlbumsTest extends TestCase
     {
         $userId = $this->insertUser();
 
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'Old Title',
-        ]);
+        $albumId = $this->insertAlbum($userId, ['title' => 'Old Title']);
 
         $this->putJson('/albums/'.$albumId, ['title' => 'New Title'])
             ->assertStatus(200)
@@ -225,10 +207,7 @@ class AlbumsTest extends TestCase
         $ownerId = $this->insertUser(['email' => 'owner@example.com']);
         $otherId = $this->insertUser(['email' => 'other@example.com']);
 
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $ownerId,
-            'title' => 'Original',
-        ]);
+        $albumId = $this->insertAlbum($ownerId, ['title' => 'Original']);
 
         $this->putJson('/albums/'.$albumId, [
             'title' => 'Renamed',
@@ -244,10 +223,7 @@ class AlbumsTest extends TestCase
     {
         $userId = $this->insertUser();
 
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'Old Title',
-        ]);
+        $albumId = $this->insertAlbum($userId, ['title' => 'Old Title']);
 
         $this->putJson('/albums/'.$albumId, ['title' => str_repeat('a', 256)])
             ->assertStatus(422)
@@ -260,10 +236,7 @@ class AlbumsTest extends TestCase
     {
         $userId = $this->insertUser();
 
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'To Delete',
-        ]);
+        $albumId = $this->insertAlbum($userId, ['title' => 'To Delete']);
 
         $this->deleteJson('/albums/'.$albumId)->assertStatus(204);
         $this->dontSeeInTable('albums', ['id' => $albumId]);
@@ -274,10 +247,10 @@ class AlbumsTest extends TestCase
     public function testMyReturnsOnlyOwnAlbums(): void
     {
         $strangerId = $this->insertUser(['email' => 'stranger@example.com']);
-        $this->insertRecord('albums', ['user_id' => $strangerId, 'title' => 'Foreign']);
+        $this->insertAlbum($strangerId, ['title' => 'Foreign']);
 
         $userId = $this->actingAsUserWithRole(null);
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Mine']);
+        $this->insertAlbum($userId, ['title' => 'Mine']);
 
         $response = $this->getJson('/albums/my');
         $response->assertStatus(200);
@@ -293,8 +266,8 @@ class AlbumsTest extends TestCase
     public function testMyExcludesSoftDeletedAlbums(): void
     {
         $userId = $this->actingAsUserWithRole(null);
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Alive']);
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Flagged', 'is_deleted' => 1]);
+        $this->insertAlbum($userId, ['title' => 'Alive']);
+        $this->insertAlbum($userId, ['title' => 'Flagged', 'is_deleted' => 1]);
 
         $response = $this->getJson('/albums/my');
         $response->assertStatus(200);
@@ -329,7 +302,7 @@ class AlbumsTest extends TestCase
     public function testViewOwnAlbumAllowedForBaseUser(): void
     {
         $userId = $this->actingAsUserWithRole(null);
-        $albumId = $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Mine']);
+        $albumId = $this->insertAlbum($userId, ['title' => 'Mine']);
 
         $this->getJson('/albums/'.$albumId)
             ->assertStatus(200)
@@ -338,10 +311,7 @@ class AlbumsTest extends TestCase
 
     public function testViewForeignAlbumForbiddenForBaseUser(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Foreign',
-        ]);
+        $albumId = $this->insertAlbum(null, ['title' => 'Foreign']);
         $this->actingAsUserWithRole(null);
 
         $this->getJson('/albums/'.$albumId)->assertStatus(403);
@@ -349,10 +319,7 @@ class AlbumsTest extends TestCase
 
     public function testUpdateForeignAlbumForbiddenForBaseUser(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Foreign',
-        ]);
+        $albumId = $this->insertAlbum(null, ['title' => 'Foreign']);
         $this->actingAsUserWithRole(null);
 
         $this->putJson('/albums/'.$albumId, ['title' => 'Hacked'])->assertStatus(403);
@@ -360,10 +327,7 @@ class AlbumsTest extends TestCase
 
     public function testUpdateForeignAlbumAllowedForModerator(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Foreign',
-        ]);
+        $albumId = $this->insertAlbum(null, ['title' => 'Foreign']);
         $this->actingAsUserWithRole('moderator');
 
         $this->putJson('/albums/'.$albumId, ['title' => 'Moderated'])->assertStatus(200);
@@ -377,7 +341,7 @@ class AlbumsTest extends TestCase
     public function testDeleteByOwnerIsPermanent(): void
     {
         $userId = $this->actingAsUserWithRole(null);
-        $albumId = $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Mine']);
+        $albumId = $this->insertAlbum($userId, ['title' => 'Mine']);
 
         $this->deleteJson('/albums/'.$albumId)->assertStatus(204);
         $this->dontSeeInTable('albums', ['id' => $albumId]);
@@ -388,10 +352,7 @@ class AlbumsTest extends TestCase
      */
     public function testDeleteByModeratorIsSoft(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Suspicious',
-        ]);
+        $albumId = $this->insertAlbum(null, ['title' => 'Suspicious']);
         $this->actingAsUserWithRole('moderator');
 
         $this->deleteJson('/albums/'.$albumId, ['reason' => 'spam'])->assertStatus(204);
@@ -407,20 +368,9 @@ class AlbumsTest extends TestCase
      */
     public function testSoftDeleteKeepsPhotosAndFiles(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Keep My Photos',
-        ]);
-        $photoId = $this->insertRecord('photos', [
-            'album_id' => $albumId,
-            'title' => 'Kept',
-            'file_name' => 'file.webp',
-            'source' => 'photo',
-        ]);
-
-        $dir = storage_path('app/testing/uploads/albums/'.$albumId);
-        @mkdir($dir, 0777, true);
-        file_put_contents($dir.'/file.webp', 'x');
+        $albumId = $this->insertAlbum(null, ['title' => 'Keep My Photos']);
+        $photoId = $this->insertPhoto($albumId, ['title' => 'Kept', 'file_name' => 'file.webp']);
+        $path = $this->createAlbumFile($albumId, 'file.webp');
 
         $this->actingAsUserWithRole('moderator');
 
@@ -429,13 +379,12 @@ class AlbumsTest extends TestCase
         // album flagged, but nothing underneath it was touched
         $this->seeInTable('albums', ['id' => $albumId, 'is_deleted' => 1]);
         $this->seeInTable('photos', ['id' => $photoId]);
-        $this->assertFileExists($dir.'/file.webp');
+        $this->assertFileExists($path);
     }
 
     public function testModeratorSoftDeleteIsIdempotent(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
+        $albumId = $this->insertAlbum(null, [
             'title' => 'Twice',
             'is_deleted' => 1,
             'delete_reason' => 'original reason',
@@ -450,10 +399,7 @@ class AlbumsTest extends TestCase
 
     public function testModeratorSoftDeleteRejectsTooLongReason(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Reasoned',
-        ]);
+        $albumId = $this->insertAlbum(null, ['title' => 'Reasoned']);
         $this->actingAsUserWithRole('moderator');
 
         $this->deleteJson('/albums/'.$albumId, ['reason' => str_repeat('a', 256)])->assertStatus(422);
@@ -466,11 +412,7 @@ class AlbumsTest extends TestCase
      */
     public function testDeleteByAdminIsPermanentEvenWhenSoftDeleted(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Condemned',
-            'is_deleted' => 1,
-        ]);
+        $albumId = $this->insertAlbum(null, ['title' => 'Condemned', 'is_deleted' => 1]);
         $this->actingAsUserWithRole('admin');
 
         $this->deleteJson('/albums/'.$albumId)->assertStatus(204);
@@ -483,11 +425,7 @@ class AlbumsTest extends TestCase
     public function testOwnerGetsNotFoundForSoftDeletedAlbum(): void
     {
         $userId = $this->actingAsUserWithRole(null);
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'On moderation',
-            'is_deleted' => 1,
-        ]);
+        $albumId = $this->insertAlbum($userId, ['title' => 'On moderation', 'is_deleted' => 1]);
 
         $this->getJson('/albums/'.$albumId)->assertStatus(404);
         $this->putJson('/albums/'.$albumId, ['title' => 'Renamed'])->assertStatus(404);
@@ -497,8 +435,7 @@ class AlbumsTest extends TestCase
 
     public function testModeratorSeesSoftDeletedAlbum(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
+        $albumId = $this->insertAlbum(null, [
             'title' => 'Under review',
             'is_deleted' => 1,
             'delete_reason' => 'reported',
@@ -513,8 +450,8 @@ class AlbumsTest extends TestCase
     public function testIndexExcludesSoftDeletedByDefault(): void
     {
         $userId = $this->insertUser();
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Alive']);
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Flagged', 'is_deleted' => 1]);
+        $this->insertAlbum($userId, ['title' => 'Alive']);
+        $this->insertAlbum($userId, ['title' => 'Flagged', 'is_deleted' => 1]);
 
         $response = $this->getJson('/albums');
         $response->assertStatus(200);
@@ -528,8 +465,8 @@ class AlbumsTest extends TestCase
     public function testIndexWithDeletedFilterShowsOnlyDeleted(): void
     {
         $userId = $this->insertUser();
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Alive']);
-        $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Flagged', 'is_deleted' => 1]);
+        $this->insertAlbum($userId, ['title' => 'Alive']);
+        $this->insertAlbum($userId, ['title' => 'Flagged', 'is_deleted' => 1]);
 
         $response = $this->getJson('/albums?is_deleted=1');
         $response->assertStatus(200);
@@ -544,8 +481,7 @@ class AlbumsTest extends TestCase
 
     public function testRestoreByAdminClearsFlagAndReason(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
+        $albumId = $this->insertAlbum(null, [
             'title' => 'Pardoned',
             'is_deleted' => 1,
             'delete_reason' => 'mistake',
@@ -563,11 +499,7 @@ class AlbumsTest extends TestCase
 
     public function testRestoreForbiddenForModerator(): void
     {
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $this->insertUser(['email' => 'owner@example.com']),
-            'title' => 'Still flagged',
-            'is_deleted' => 1,
-        ]);
+        $albumId = $this->insertAlbum(null, ['title' => 'Still flagged', 'is_deleted' => 1]);
         $this->actingAsUserWithRole('moderator');
 
         $this->postJson('/albums/'.$albumId.'/restore')->assertStatus(403);

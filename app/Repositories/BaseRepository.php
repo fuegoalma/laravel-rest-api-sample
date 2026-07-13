@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * @template TModel of Model
+ */
 abstract class BaseRepository implements ApiRepositoryInterface
 {
     protected const int PAGE_SIZE = 20;
@@ -20,7 +23,7 @@ abstract class BaseRepository implements ApiRepositoryInterface
     protected const int DELETE_BATCH_SIZE = 500;
 
     /**
-     * @return class-string<Model>
+     * @return class-string<TModel>
      */
     abstract protected function modelClass(): string;
 
@@ -155,5 +158,38 @@ abstract class BaseRepository implements ApiRepositoryInterface
         }
 
         DB::table((new ($this->modelClass()))->getTable())->insert($rows);
+    }
+
+    /**
+     * @return array<int, TModel>
+     */
+    protected function findByColumnIn(string $column, array $values): array
+    {
+        $modelClass = $this->modelClass();
+
+        return $modelClass::query()->whereIn($column, $values)->get()->all();
+    }
+
+    /**
+     * @return TModel|null
+     */
+    protected function findOneByColumn(string $column, mixed $value): ?Model
+    {
+        $modelClass = $this->modelClass();
+
+        return $modelClass::query()->where($column, $value)->first();
+    }
+
+    /**
+     * Guards the empty case, then deletes every row whose $column matches one
+     * of $values via {@see deleteInBatches()}.
+     */
+    protected function deleteInBatchesBy(string $column, array $values): int
+    {
+        if ($values === []) {
+            return 0;
+        }
+
+        return $this->deleteInBatches([$column => $values]);
     }
 }

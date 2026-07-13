@@ -4,6 +4,9 @@ namespace App\Repositories;
 
 use App\Models\Photo;
 
+/**
+ * @extends BaseRepository<Photo>
+ */
 class PhotoRepository extends BaseRepository
 {
     protected function modelClass(): string
@@ -28,10 +31,6 @@ class PhotoRepository extends BaseRepository
      */
     public function deleteByAlbumIds(array $albumIds): int
     {
-        if ($albumIds === []) {
-            return 0;
-        }
-
-        return $this->deleteInBatches(['album_id' => $albumIds]);
+        return $this->deleteInBatchesBy('album_id', $albumIds);
     }
 }

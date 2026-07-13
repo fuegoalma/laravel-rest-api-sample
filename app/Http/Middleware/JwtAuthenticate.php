@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Contracts\Service\JwtServiceInterface;
 use App\Models\User;
-use App\Services\JwtService;
 use Closure;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
@@ -20,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
 class JwtAuthenticate
 {
     public function __construct(
-        private readonly JwtService $jwt,
+        private readonly JwtServiceInterface $jwt,
     ) {
     }
 

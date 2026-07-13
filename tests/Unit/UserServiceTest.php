@@ -3,15 +3,17 @@
 namespace Tests\Unit;
 
 use App\Contracts\Service\AlbumServiceInterface;
-use App\Contracts\Service\TransactionRunnerInterface;
 use App\Models\User;
 use App\Repositories\UserRepository;
 use App\Services\UserService;
 use Illuminate\Foundation\Testing\TestCase;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\Unit\Concerns\InteractsWithTransactions;
 
 class UserServiceTest extends TestCase
 {
+    use InteractsWithTransactions;
+
     private UserService $service;
     private UserRepository $repositoryMock;
     private AlbumServiceInterface $albumServiceMock;
@@ -22,20 +24,6 @@ class UserServiceTest extends TestCase
         $this->repositoryMock = $this->createMock(UserRepository::class);
         $this->albumServiceMock = $this->createMock(AlbumServiceInterface::class);
         $this->service = new UserService($this->repositoryMock, $this->albumServiceMock, $this->immediateTx());
-    }
-
-    /**
-     * Runs the operation without a real transaction, so the service is
-     * unit-testable without a database (production uses a DB transaction).
-     */
-    private function immediateTx(): TransactionRunnerInterface
-    {
-        return new class () implements TransactionRunnerInterface {
-            public function run(callable $operation): mixed
-            {
-                return $operation();
-            }
-        };
     }
 
     // ==================== findOrFail ====================

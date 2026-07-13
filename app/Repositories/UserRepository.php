@@ -4,6 +4,9 @@ namespace App\Repositories;
 
 use App\Models\User;
 
+/**
+ * @extends BaseRepository<User>
+ */
 class UserRepository extends BaseRepository
 {
     protected function modelClass(): string
@@ -23,12 +26,12 @@ class UserRepository extends BaseRepository
 
     public function findByEmail(string $email): ?User
     {
-        return User::query()->where('email', $email)->first();
+        return $this->findOneByColumn('email', $email);
     }
 
     public function findByFirstNames(array $names): array
     {
-        return User::query()->whereIn('first_name', $names)->get()->all();
+        return $this->findByColumnIn('first_name', $names);
     }
 
     public function clearAll(): void

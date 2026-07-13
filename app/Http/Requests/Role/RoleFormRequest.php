@@ -4,7 +4,7 @@ namespace App\Http\Requests\Role;
 
 use App\Http\Requests\ApiFormRequest;
 use App\Models\Permission;
-use Illuminate\Validation\Validator;
+use App\Rules\AllExistInColumn;
 
 /**
  * Shared rules for role request data. A role is composed exclusively from
@@ -14,34 +14,24 @@ use Illuminate\Validation\Validator;
  */
 abstract class RoleFormRequest extends ApiFormRequest
 {
+    /**
+     * The `name` field's type/length constraint, shared by create ('required')
+     * and update ('sometimes').
+     */
+    protected function nameRules(): array
+    {
+        return ['string', 'max:64'];
+    }
+
     public function rules(): array
     {
         return [
-            'name' => ['sometimes', 'string', 'max:64'],
+            'name' => ['sometimes', ...$this->nameRules()],
             'description' => ['nullable', 'string', 'max:255'],
-            'permissions' => ['nullable', 'array'],
+            'permissions' => [
+                'bail', 'nullable', 'array',
+                new AllExistInColumn(Permission::class, 'name', 'Unknown permission name(s).'),
+            ],
         ];
-    }
-
-    /**
-     * The list must be an array of known catalog permission names.
-     * Absent entirely ⇒ a partial update leaves the set untouched.
-     */
-    public function withValidator(Validator $validator): void
-    {
-        $validator->after(function (Validator $validator): void {
-            $permissions = $this->input('permissions');
-
-            if ($permissions === null || $validator->errors()->has('permissions')) {
-                return; // not sent at all, or already invalid as a type
-            }
-
-            $names = array_unique(array_map('strval', (array) $permissions));
-            $known = Permission::query()->whereIn('name', $names)->count();
-
-            if ($known !== count($names)) {
-                $validator->errors()->add('permissions', 'Unknown permission name(s).');
-            }
-        });
     }
 }

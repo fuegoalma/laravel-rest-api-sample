@@ -2,6 +2,7 @@
 
 namespace App\Repositories;
 
+use App\Contracts\Repository\PermissionRepositoryInterface;
 use App\Models\Permission;
 use Illuminate\Support\Facades\DB;
 
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\DB;
  * changed exclusively by migrations, so unlike the resource repositories this
  * one implements no generic CRUD contract.
  */
-class PermissionRepository
+class PermissionRepository implements PermissionRepositoryInterface
 {
     /**
      * @return Permission[] the whole catalog, ordered by name

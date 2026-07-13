@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Contracts\OwnableInterface;
+use App\Contracts\Repository\PermissionRepositoryInterface;
 use App\Contracts\Service\AccessControlInterface;
-use App\Repositories\PermissionRepository;
 use App\Repositories\RoleRepository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -46,7 +46,7 @@ class AccessControlService implements AccessControlInterface
     private ?array $roles = null;
 
     public function __construct(
-        private readonly PermissionRepository $permissionRepository,
+        private readonly PermissionRepositoryInterface $permissionRepository,
         private readonly RoleRepository $roleRepository,
     ) {
     }

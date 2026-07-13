@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Providers\AppServiceProvider;
 use App\Services\JwtService;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
@@ -155,5 +156,59 @@ abstract class TestCase extends BaseTestCase
     protected function makePassword(string $plain): string
     {
         return User::getEncryptedPassword($plain);
+    }
+
+    /**
+     * Album fixture with sensible defaults; pass only the fields the test
+     * cares about. A missing owner gets a fresh user, so tests that don't
+     * care who owns the album don't need to insert one themselves.
+     */
+    protected function insertAlbum(?int $ownerId = null, array $overrides = []): int
+    {
+        $ownerId ??= $this->insertUser(['email' => 'owner+'.uniqid('', true).'@example.com']);
+
+        return $this->insertRecord('albums', array_merge([
+            'user_id' => $ownerId,
+            'title' => 'Album '.uniqid('', true),
+        ], $overrides));
+    }
+
+    protected function insertPhoto(int $albumId, array $overrides = []): int
+    {
+        return $this->insertRecord('photos', array_merge([
+            'album_id' => $albumId,
+            'title' => 'Photo '.uniqid('', true),
+            'file_name' => uniqid('', true).'.webp',
+            'source' => 'photo',
+        ], $overrides));
+    }
+
+    /**
+     * Single source of truth for where uploaded photo files live under test
+     * — delegates to the same policy production resolves through, so the two
+     * can never drift apart.
+     */
+    protected function uploadRoot(): string
+    {
+        return AppServiceProvider::photoUploadRoot();
+    }
+
+    protected function albumDir(int $albumId): string
+    {
+        return $this->uploadRoot().'/'.$albumId;
+    }
+
+    /**
+     * Writes a fixture file directly into an album's upload directory,
+     * bypassing the upload endpoint. Returns the file's full path.
+     */
+    protected function createAlbumFile(int $albumId, string $fileName, string $contents = 'x'): string
+    {
+        $dir = $this->albumDir($albumId);
+        @mkdir($dir, 0777, true);
+        $path = $dir.'/'.$fileName;
+        file_put_contents($path, $contents);
+
+        return $path;
     }
 }

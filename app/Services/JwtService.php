@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\Service\JwtServiceInterface;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use InvalidArgumentException;
@@ -14,7 +15,7 @@ use Throwable;
  * so that they can be revoked; only these short-lived access tokens are
  * stateless, since they are checked on every request.
  */
-class JwtService
+class JwtService implements JwtServiceInterface
 {
     private const string ALGORITHM = 'HS256';
 
@@ -68,5 +69,10 @@ class JwtService
         $claims = $this->decode($token);
 
         return isset($claims['sub']) ? (int) $claims['sub'] : null;
+    }
+
+    public function getTtl(): int
+    {
+        return $this->ttl;
     }
 }

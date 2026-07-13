@@ -129,16 +129,9 @@ class UsersTest extends TestCase
             'email' => 'jane.smith@example.com',
         ]);
 
-        $albumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'My Album',
-        ]);
+        $albumId = $this->insertAlbum($userId, ['title' => 'My Album']);
 
-        $this->insertRecord('photos', [
-            'album_id' => $albumId,
-            'title' => 'My Photo',
-            'file_name' => 'image.jpg',
-        ]);
+        $this->insertPhoto($albumId, ['title' => 'My Photo', 'file_name' => 'image.jpg']);
 
         $this->getJson('/users/'.$userId)
             ->assertStatus(200)
@@ -596,20 +589,11 @@ class UsersTest extends TestCase
             'email' => 'owner.wipe@example.com',
         ]);
 
-        $liveAlbumId = $this->insertRecord('albums', ['user_id' => $userId, 'title' => 'Live']);
-        $softAlbumId = $this->insertRecord('albums', [
-            'user_id' => $userId,
-            'title' => 'Soft',
-            'is_deleted' => 1,
-        ]);
+        $liveAlbumId = $this->insertAlbum($userId, ['title' => 'Live']);
+        $softAlbumId = $this->insertAlbum($userId, ['title' => 'Soft', 'is_deleted' => 1]);
 
         foreach ([$liveAlbumId, $softAlbumId] as $albumId) {
-            $this->insertRecord('photos', [
-                'album_id' => $albumId,
-                'title' => 'Photo '.$albumId,
-                'file_name' => 'file.webp',
-                'source' => 'photo',
-            ]);
+            $this->insertPhoto($albumId, ['title' => 'Photo '.$albumId, 'file_name' => 'file.webp']);
             $this->createAlbumFile($albumId, 'file.webp');
         }
 
@@ -622,18 +606,6 @@ class UsersTest extends TestCase
 
         $this->assertDirectoryDoesNotExist($this->albumDir($liveAlbumId));
         $this->assertDirectoryDoesNotExist($this->albumDir($softAlbumId));
-    }
-
-    private function albumDir(int $albumId): string
-    {
-        return storage_path('app/testing/uploads/albums/'.$albumId);
-    }
-
-    private function createAlbumFile(int $albumId, string $fileName): void
-    {
-        $dir = $this->albumDir($albumId);
-        @mkdir($dir, 0777, true);
-        file_put_contents($dir.'/'.$fileName, 'x');
     }
 
     public function testDeleteReturnsNotFoundForInvalidId(): void

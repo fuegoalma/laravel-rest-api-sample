@@ -2,14 +2,14 @@
 
 namespace App\Services;
 
+use App\Contracts\Repository\PermissionRepositoryInterface;
 use App\Contracts\Service\PermissionServiceInterface;
-use App\Repositories\PermissionRepository;
 use Illuminate\Support\Collection;
 
 readonly class PermissionService implements PermissionServiceInterface
 {
     public function __construct(
-        private PermissionRepository $repository,
+        private PermissionRepositoryInterface $repository,
     ) {
     }
 

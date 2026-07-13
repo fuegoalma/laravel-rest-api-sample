@@ -4,8 +4,12 @@ namespace App\Repositories;
 
 use App\Models\Permission;
 use App\Models\Role;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * @extends BaseRepository<Role>
+ */
 class RoleRepository extends BaseRepository
 {
     protected function modelClass(): string
@@ -20,7 +24,7 @@ class RoleRepository extends BaseRepository
 
     public function findByName(string $name): ?Role
     {
-        return Role::query()->where('name', $name)->first();
+        return $this->findOneByColumn('name', $name);
     }
 
     /**
@@ -30,7 +34,7 @@ class RoleRepository extends BaseRepository
      */
     public function findByNames(array $names): array
     {
-        return Role::query()->whereIn('name', $names)->get()->all();
+        return $this->findByColumnIn('name', $names);
     }
 
     /**
@@ -134,8 +138,7 @@ class RoleRepository extends BaseRepository
 
     public function userHasPermission(int $userId, string $permissionName): bool
     {
-        return DB::table('user_role as ur')
-            ->join('role_permission as rp', 'rp.role_id', '=', 'ur.role_id')
+        return $this->userRolePermissionQuery()
             ->where('ur.user_id', $userId)
             ->where('rp.permission_name', $permissionName)
             ->exists();
@@ -151,8 +154,7 @@ class RoleRepository extends BaseRepository
      */
     public function lockManageHolders(): void
     {
-        DB::table('user_role as ur')
-            ->join('role_permission as rp', 'rp.role_id', '=', 'ur.role_id')
+        $this->userRolePermissionQuery()
             ->where('rp.permission_name', Permission::ROLE_MANAGE)
             ->select('ur.user_id')
             ->lockForUpdate()
@@ -169,9 +171,7 @@ class RoleRepository extends BaseRepository
         ?int $excludeRoleId = null,
         ?int $excludeUserId = null,
     ): int {
-        $query = DB::table('user_role as ur')
-            ->join('role_permission as rp', 'rp.role_id', '=', 'ur.role_id')
-            ->where('rp.permission_name', $permissionName);
+        $query = $this->userRolePermissionQuery()->where('rp.permission_name', $permissionName);
 
         if ($excludeRoleId !== null) {
             $query->where('ur.role_id', '!=', $excludeRoleId);
@@ -181,5 +181,15 @@ class RoleRepository extends BaseRepository
         }
 
         return (int) $query->distinct()->count('ur.user_id');
+    }
+
+    /**
+     * Base query joining `user_role` to `role_permission`, the shared shape
+     * behind every "does this user's roles grant permission X" lookup.
+     */
+    private function userRolePermissionQuery(): Builder
+    {
+        return DB::table('user_role as ur')
+            ->join('role_permission as rp', 'rp.role_id', '=', 'ur.role_id');
     }
 }

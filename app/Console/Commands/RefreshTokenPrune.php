@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Services\RefreshTokenService;
+use App\Contracts\Service\RefreshTokenServiceInterface;
 use Illuminate\Console\Command;
 
 /**
@@ -16,7 +16,7 @@ class RefreshTokenPrune extends Command
 
     protected $description = 'Delete expired refresh tokens';
 
-    public function handle(RefreshTokenService $service): int
+    public function handle(RefreshTokenServiceInterface $service): int
     {
         $count = $service->pruneExpired();
         $this->info("Pruned {$count} expired refresh token(s).");

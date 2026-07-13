@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Contracts\Service\AuthServiceInterface;
+use App\Contracts\Service\JwtServiceInterface;
+use App\Contracts\Service\RefreshTokenServiceInterface;
+use App\Contracts\Service\UserServiceInterface;
 use App\DTOs\TokenResponse;
 use App\Models\User;
 use App\Repositories\UserRepository;
@@ -12,9 +15,9 @@ readonly class AuthService implements AuthServiceInterface
 {
     public function __construct(
         private UserRepository $repository,
-        private UserService $userService,
-        private RefreshTokenService $refreshTokens,
-        private JwtService $jwt,
+        private UserServiceInterface $userService,
+        private RefreshTokenServiceInterface $refreshTokens,
+        private JwtServiceInterface $jwt,
     ) {
     }
 
@@ -78,7 +81,7 @@ readonly class AuthService implements AuthServiceInterface
             access_token: $this->jwt->issue($userId),
             refresh_token: $this->refreshTokens->issue($userId, $familyId),
             token_type: 'Bearer',
-            expires_in: $this->jwt->ttl,
+            expires_in: $this->jwt->getTtl(),
         );
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Contracts\Service\ImageProcessorInterface;
 use App\Exceptions\ImageProcessingException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -20,7 +21,7 @@ use League\Flysystem\FilesystemOperator;
  * (Flysystem), so switching to S3 is a config change with no edit here.
  * Files are keyed `<subDir>/<fileName>`.
  */
-class ImageProcessor
+class ImageProcessor implements ImageProcessorInterface
 {
     public int $quality = 80;
     public int $maxWidth = 500;
@@ -88,16 +89,6 @@ class ImageProcessor
         if ($this->filesystem->fileExists($key)) {
             $this->filesystem->delete($key);
         }
-    }
-
-    /**
-     * Removes a whole storage subdirectory (e.g. all of an album's uploads
-     * when the album is permanently deleted); a missing directory is not
-     * an error.
-     */
-    public function deleteDir(string $subDir): void
-    {
-        $this->filesystem->deleteDirectory(basename($subDir));
     }
 
     private function key(string $subDir, string $fileName): string
