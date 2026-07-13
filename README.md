@@ -4,7 +4,7 @@
 
 A REST API for **users, albums and photos** built with Laravel following SOLID, DRY, and KISS principles. It implements a service/repository architecture with a unified `{success, data, code}` response envelope, JWT authentication, and a flat, role-based access control (**RBAC**) layer.
 
-> Migrated from a Yii2 implementation; the original still lives in [`yii2-version/`](yii2-version/) as historical reference. The API surface, response envelope and RBAC model are identical — only the framework underneath changed (Eloquent instead of ActiveRecord, FormRequests instead of Yii form models, Laravel's native queue instead of a hand-rolled seam). The routes deliberately keep the original shape with **no `/api` prefix** (`bootstrap/app.php` passes `apiPrefix: ''`), so paths are `/health`, `/auth/login`, `/users`, …
+> Migrated from a Yii2 implementation — the original lives at [fuegoalma/yii2-rest-api-sample](https://github.com/fuegoalma/yii2-rest-api-sample) (kept as a separate historical repo, not part of this codebase). The API surface, response envelope and RBAC model are identical — only the framework underneath changed (Eloquent instead of ActiveRecord, FormRequests instead of Yii form models, Laravel's native queue instead of a hand-rolled seam). The routes deliberately keep the original shape with **no `/api` prefix** (`bootstrap/app.php` passes `apiPrefix: ''`), so paths are `/health`, `/auth/login`, `/users`, …
 
 The project ships a full **CI/CD** pipeline on [GitHub Actions](.github/workflows/):
 
@@ -98,11 +98,11 @@ The whole environment is defined by a single **multi-stage** [`Dockerfile`](Dock
 
 | Stage | Used by | What it contains |
 |-------|---------|------------------|
-| `base` | — | Shared runtime: PHP 8.4 + Apache, Imagick, `pdo_mysql`/`mysqli`, `pcntl` (worker signals), Composer |
+| `base` | — | Shared runtime: PHP 8.5 + Apache, Imagick, `pdo_mysql`/`mysqli`, `pcntl` (worker signals), Composer |
 | `dev`  | `docker-compose.yml` (`target: dev`) | Your code and `vendor/` are bind-mounted from the host, so edits are live and `make` commands run against your local files |
 | `prod` | CD pipeline (`target: prod`) | Self-contained image: production dependencies (`--no-dev`) and app code baked in, no volumes |
 
-> PHP is pinned to **8.4** (not 8.5): PHP 8.5's `ext-dom` gained a hard build dependency on a bundled `lexbor` extension that `docker-php-ext-install` cannot produce as a loadable module on Debian trixie, and `ext-dom` is required by PHPUnit.
+> Runs on PHP **8.5**. PHP 8.5's `ext-dom` gained a hard build dependency on a bundled `lexbor` extension that a standalone `docker-php-ext-install dom` can't produce as a loadable module on Debian trixie — but this project never runs that command, and the official `php:8.5-apache` image already ships `dom`/`lexbor` built in, so it just works.
 
 The Compose stack runs the `web` app plus three supporting services that all reuse the same `laravel-app:dev` image (built once): `db` (MySQL), `cron` (runs `php artisan schedule:run` every minute — Laravel's scheduler decides what fires), and `worker` (`php artisan queue:work` — drains the background-job queue, see [Background Jobs](#background-jobs)).
 
@@ -257,7 +257,7 @@ Verify with `codegraph --version`, then run `codegraph init` from the project ro
 
 The project ships a two-stage GitHub Actions pipeline — the two badges at the top of this README reflect the latest runs on the default branch:
 
-- **CI** ([`ci.yml`](.github/workflows/ci.yml)) — runs on every push and pull request. It installs dependencies (natively on the runner via `shivammathur/setup-php`, PHP 8.4 + Imagick), spins up a MySQL service, and runs the same three gates as locally: code style (PHP CS Fixer), static analysis (PHPStan / Larastan), and the full PHPUnit suite. Keep it in sync with the `Makefile` targets (`cs-check`, `stan`, `test`).
+- **CI** ([`ci.yml`](.github/workflows/ci.yml)) — runs on every push and pull request. It installs dependencies (natively on the runner via `shivammathur/setup-php`, PHP 8.5 + Imagick), spins up a MySQL service, and runs the same three gates as locally: code style (PHP CS Fixer), static analysis (PHPStan / Larastan), and the full PHPUnit suite. Keep it in sync with the `Makefile` targets (`cs-check`, `stan`, `test`).
 - **CD** ([`cd.yml`](.github/workflows/cd.yml)) — runs only *after* CI passes on `master`. It builds the self-contained production image (the `prod` stage of the [`Dockerfile`](Dockerfile), via Buildx with GHA layer cache) to prove the app containerises and is deployable, then runs a deployment through a `production` GitHub Environment. The release step itself is **simulated** — this sample intentionally provisions no real server — but the complete CI → build → deploy chain runs on every green build.
 
 ---

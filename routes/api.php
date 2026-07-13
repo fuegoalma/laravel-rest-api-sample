@@ -15,8 +15,9 @@ use Illuminate\Support\Facades\Route;
 | API routes
 |--------------------------------------------------------------------------
 |
-| Mirrors yii2-version/config/url_rules.php: explicit routes for anything
-| that doesn't follow the plain REST shape are registered before the
+| Mirrors the routing shape of the original Yii2 implementation's
+| config/url_rules.php (fuegoalma/yii2-rest-api-sample): explicit routes for
+| anything that doesn't follow the plain REST shape are registered before the
 | generic apiResource() calls, since Laravel matches routes in registration
 | order and a wildcard resource route (e.g. `users/{id}`) would otherwise
 | swallow a literal path like `users/me`.

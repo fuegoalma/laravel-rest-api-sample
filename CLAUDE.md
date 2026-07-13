@@ -15,7 +15,7 @@ Alongside `web` there are two supporting services that reuse the same image (sha
 
 `make rebuild` builds the image and (re)starts `web`, `cron` and `worker`.
 
-> This project was migrated from a Yii2 implementation; the original still lives in `yii2-version/` as historical reference and will be removed. Runs on PHP **8.5**: the `ext-dom`/`lexbor` build issue that blocks a standalone `docker-php-ext-install dom` on Debian trixie doesn't affect this project — the official `php:8.5-apache` image ships `dom`/`lexbor` built in, and this Dockerfile never builds `dom` from source. `ext-dom` is required at runtime by PHPUnit, `laravel/pao`, and `tijsverkoyen/css-to-inline-styles` (via `symfony/mailer`).
+> This project was migrated from a Yii2 implementation; the original lives at [fuegoalma/yii2-rest-api-sample](https://github.com/fuegoalma/yii2-rest-api-sample) (a separate historical repo — no `yii2-version/` directory in this codebase). Runs on PHP **8.5**: the `ext-dom`/`lexbor` build issue that blocks a standalone `docker-php-ext-install dom` on Debian trixie doesn't affect this project — the official `php:8.5-apache` image ships `dom`/`lexbor` built in, and this Dockerfile never builds `dom` from source. `ext-dom` is required at runtime by PHPUnit, `laravel/pao`, and `tijsverkoyen/css-to-inline-styles` (via `symfony/mailer`).
 
 ## Codebase Navigation (CodeGraph) and rtk — mandatory tooling
 

@@ -11,7 +11,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Shared fixture helpers, mirroring yii2-version/tests/_support/BaseCest.php.
+ * Shared fixture helpers, mirroring the original Yii2 implementation's
+ * tests/_support/BaseCest.php (fuegoalma/yii2-rest-api-sample).
  * The RBAC catalog (permissions/system roles) is migration-seeded reference
  * data — only the per-test rows are truncated between tests, and only
  * non-system roles are removed, so the suite never depends on rerunning

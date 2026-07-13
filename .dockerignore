@@ -23,9 +23,5 @@
 /public/storage
 /bootstrap/cache/*
 
-# yii2-version is the historical reference implementation, never part of the
-# Laravel image.
-/yii2-version
-
 *.md
 !README.md
