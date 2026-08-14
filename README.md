@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/fuegoalma/laravel-rest-api-sample/actions/workflows/ci.yml/badge.svg)](https://github.com/fuegoalma/laravel-rest-api-sample/actions/workflows/ci.yml) [![CD](https://github.com/fuegoalma/laravel-rest-api-sample/actions/workflows/cd.yml/badge.svg)](https://github.com/fuegoalma/laravel-rest-api-sample/actions/workflows/cd.yml)
 
-A REST API for **users, albums and photos** built with Laravel following SOLID, DRY, and KISS principles. It implements a service/repository architecture with a unified `{success, data, code}` response envelope, JWT authentication, and a flat, role-based access control (**RBAC**) layer.
+A REST API for **users, albums and photos** built with Laravel 13 (PHP 8.5) following SOLID, DRY, and KISS principles. It implements a service/repository architecture with a unified `{success, data, code}` response envelope, JWT authentication, and a flat, role-based access control (**RBAC**) layer.
 
 > Migrated from a Yii2 implementation — the original lives at [fuegoalma/yii2-rest-api-sample](https://github.com/fuegoalma/yii2-rest-api-sample) (kept as a separate historical repo, not part of this codebase). The API surface, response envelope and RBAC model are identical — only the framework underneath changed (Eloquent instead of ActiveRecord, FormRequests instead of Yii form models, Laravel's native queue instead of a hand-rolled seam). The routes deliberately keep the original shape with **no `/api` prefix** (`bootstrap/app.php` passes `apiPrefix: ''`), so paths are `/health`, `/auth/login`, `/users`, …
 
@@ -50,12 +50,20 @@ DB_USERNAME=root
 DB_PASSWORD=root
 TEST_DB_DATABASE=test_test
 
+BASE_URL=http://localhost:8090
+DEFAULT_PASSWORD=123456
+
 JWT_SECRET=your-random-secret-at-least-32-chars
 JWT_TTL=3600
 JWT_REFRESH_TTL=2592000
+
+LOGIN_RATE_LIMIT_ATTEMPTS=5
+LOGIN_RATE_LIMIT_WINDOW=60
 ```
 
 `JWT_SECRET` signs the API access tokens (HS256) and must be at least 32 characters long — generate one with `openssl rand -hex 32`. `JWT_TTL` is the access-token lifetime in seconds; `JWT_REFRESH_TTL` is the refresh-token lifetime (default 30 days). Laravel's own `APP_KEY` is generated automatically by `make setup`.
+
+`BASE_URL` prefixes **every** photo's `url` field (`app/Services/PhotoUrlBuilder.php`) — get it wrong and every photo response carries a broken link. `DEFAULT_PASSWORD` is the plaintext password given to every user created by `make seed` (and by `UserFactory`); it's also how tests/scripts log in as seeded users. `LOGIN_RATE_LIMIT_ATTEMPTS`/`LOGIN_RATE_LIMIT_WINDOW` configure the brute-force protection on `/auth/*` (see [Authentication](#authentication)).
 
 ### 3. Run setup
 
@@ -136,7 +144,15 @@ $this->app->singleton(
 // new Filesystem(new AwsS3V3Adapter(new S3Client([...]), 'my-bucket'))
 ```
 
-Swapping the adapter for `AwsS3V3Adapter` (or putting a CDN in front of object storage) is config-only. The testing environment roots the same binding under `storage/app/testing/uploads/albums` so test uploads never hit the public web root.
+Swapping the adapter for `AwsS3V3Adapter` (or putting a CDN in front of object storage) is config-only — `league/flysystem-aws-s3-v3` is already a production dependency in `composer.json`, so moving to S3 needs no `composer require`, just the DI change above plus AWS credentials. The testing environment roots the same binding under `storage/app/testing/uploads/albums` so test uploads never hit the public web root.
+
+---
+
+## CORS
+
+Cross-origin requests are allowed from anywhere: [`config/cors.php`](config/cors.php) sets `paths: ['*']` (every path, not Laravel's default `api/*` — because `bootstrap/app.php` registers routes with no `/api` prefix, `api/*` would match nothing), `allowed_origins: ['*']`, `allowed_methods: ['*']`, `allowed_headers: ['*']`, and `supports_credentials: false`, mirroring the original Yii2 app's `corsFilter`. It's enforced by Laravel's built-in `HandleCors` middleware, on by default in the global middleware stack.
+
+`OPTIONS` preflight requests are never authenticated and never throttled: both `jwt.auth` ([`JwtAuthenticate`](app/Http/Middleware/JwtAuthenticate.php)) and `login.throttle` ([`LoginRateLimiter`](app/Http/Middleware/LoginRateLimiter.php)) short-circuit and pass an `OPTIONS` request straight through.
 
 ---
 
@@ -170,8 +186,21 @@ Seeders populate the database with generated demo data (users, albums, photos).
 
 ```bash
 make seed            # generate demo data (default 10; pass count=N, e.g. make seed count=20)
-make seed-clear      # remove all seeded data
+make seed-clear      # ⚠️ deletes every row in `users` — see below
 ```
+
+> `make seed count=N` nests its loops: **N** users, **N×N** albums (N albums per user), **N×N×N**
+> photos (N photos per album) — `count=10` (the default) creates 10 users / 100 albums / 1000
+> photos; `count=50` would create 125,000 photo rows. Pick `count` accordingly.
+
+> **`make seed-clear` is destructive, not just a seed-data cleanup.** It deletes **every row in
+> `users`**, which cascades (via FK) to every album, photo and role assignment — including the
+> `super_admin` account you appointed with `make rbac-assign`. Re-run `make rbac-assign` after
+> using it.
+
+Seeded photos (`Photo::SOURCE_SEED`) resolve their `url` to `{BASE_URL}/default-images/{file_name}`,
+with `file_name` values `1.jpg`–`10.jpg` (`SeederService::seedPhotos()`). `public/default-images/`
+ships with only a `.gitkeep`, so those URLs 404 until you drop matching image files there yourself.
 
 ### Prune expired refresh tokens
 
@@ -288,7 +317,14 @@ The project ships a two-stage GitHub Actions pipeline — the two badges at the 
 │   └── Services/           # Service layer (business logic: Auth, RBAC, Photo, Image, JWT, …)
 ├── bootstrap/app.php       # Routing (apiPrefix: ''), middleware and exception wiring
 ├── config/                 # Application configuration (jwt.php, params.php, cors.php, …)
-├── database/migrations/    # Schema + RBAC catalog/role seeding
+├── database/
+│   ├── factories/          # Eloquent model factories (User/Album/Photo/Role) — currently unused by
+│   │                       #   the test suite, which builds fixtures via Tests\TestCase's raw-insert
+│   │                       #   helpers instead; prefer them for any new tests needing generated data
+│   └── migrations/         # Schema + RBAC catalog/role seeding
+├── public/
+│   ├── default-images/     # Image root for seeded (make seed) photos — ships empty, see Seeders
+│   └── uploads/albums/     # Image root for uploaded photos
 ├── resources/openapi/      # openapi.yaml — source of truth for the API docs (/docs)
 ├── routes/
 │   ├── api.php             # REST route table (explicit routes before generic apiResource)
@@ -424,9 +460,10 @@ All endpoints below require the `Authorization: Bearer <token>` header. The **Wh
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/health` | Liveness + database check (`200` healthy, `503` otherwise) |
-| GET | `/docs` | Swagger UI |
-| GET | `/docs/openapi.yaml` | Raw OpenAPI spec |
+| GET | `/health` | Liveness + database check (`200` healthy, `503` otherwise); wrapped in the JSON envelope |
+| GET | `/up` | Laravel's built-in framework liveness probe. **Not** wrapped in the envelope (plain framework HTML) and does not check the database — use `/health` for that. Registered via `bootstrap/app.php`'s `health: '/up'` |
+| GET | `/docs` | Swagger UI (loads swagger-ui-dist from a CDN — requires internet access) |
+| GET | `/docs/openapi.yaml` | Raw OpenAPI spec, served locally |
 | POST | `/auth/*` | Login / register / refresh / logout / logout-all (see [Authentication](#authentication)) |
 
 ### The current user
@@ -447,6 +484,10 @@ All endpoints below require the `Authorization: Bearer <token>` header. The **Wh
 | DELETE | `/users/{id}` | Delete a user | `admin`+ |
 | GET | `/users/{id}/roles` | List a user's roles | `admin`+ |
 | PUT | `/users/{id}/roles` | Replace a user's role set (`{"roles": [...]}`, empty array revokes all) | `admin`+ |
+
+> The `albums` embedded in `GET /users/{id}` and `GET /users/me` only ever includes **live** albums
+> — `User::albums()` filters out soft-deleted ones, even for a `super_admin`. To see a user's
+> flagged albums, use `GET /albums?user_id={id}&is_deleted=1`.
 
 ### Albums
 
@@ -481,7 +522,15 @@ All endpoints below require the `Authorization: Bearer <token>` header. The **Wh
 | DELETE | `/roles/{id}` | Delete a custom role | `super_admin` |
 | GET | `/permissions` | The permission catalog (to compose roles from) | `super_admin` |
 
-Photos are always scoped to an album — there is no flat `GET /photos` listing. Uploads take `title` + `file` as `multipart/form-data`; the image (`jpg, jpeg, png, webp, gif, avif`) is converted to WebP (quality 80), resized to fit 500×500 preserving aspect ratio (never upscaled), and stored under `public/uploads/albums/{albumId}/`.
+Photos are always scoped to an album — there is no flat `GET /photos` listing. Uploads take `title` + `file` as `multipart/form-data`; the image (`jpg, jpeg, png, webp, gif, avif` extension — the actual content is re-validated by Imagick, so a renamed non-image still 422s) is converted to WebP (quality 80), resized to fit 500×500 preserving aspect ratio (never upscaled), and stored under `public/uploads/albums/{albumId}/`.
+
+A photo's `url` field is built by [`PhotoUrlBuilder`](app/Services/PhotoUrlBuilder.php) and resolves differently depending on where the photo came from:
+
+| Photo's `source` | `url` resolves to |
+|---|---|
+| `photo` (uploaded via the API) | `{BASE_URL}/uploads/albums/{albumId}/{file_name}` |
+| `seed` (created by `make seed`) | `{BASE_URL}/default-images/{file_name}` — see the [Seeders](#seeders) note above; this directory ships empty |
+| anything else | `{BASE_URL}/uploads/default/{file_name}` |
 
 **Deleting an album** (`DELETE /albums/{id}`) is one endpoint with two outcomes decided by the caller's permissions:
 
@@ -494,6 +543,19 @@ curl -X POST http://localhost:8090/albums/1/photos \
   -F "title=My Photo" \
   -F "file=@/path/to/image.jpg"
 ```
+
+### Request Validation Limits
+
+| Field | Constraint |
+|---|---|
+| `password` | 6–72 characters (72 is bcrypt's own limit) |
+| `email` | ≤255 chars, valid email, unique (update excludes the record's own id) |
+| `first_name` / `last_name` | ≤255 chars |
+| album / photo `title` | ≤255 chars |
+| album soft-delete `reason` | ≤255 chars, optional |
+| role `name` | ≤64 chars, unique |
+| photo upload `file` | extension in `jpg,jpeg,png,webp,gif,avif` (see the note above — content is re-checked) |
+| `roles` (role assignment body) | must be **present**; `[]` is valid (revokes every role); an unknown role name → `422` |
 
 ### Response Format
 
@@ -508,14 +570,22 @@ Every response is a unified JSON envelope (wrapped automatically — endpoints n
 }
 ```
 
-**Error:**
+**Error:** `data` is always `{"message": "...", "error": {...}}`, never `{}`:
 ```json
 {
     "success": false,
-    "data": {},
+    "data": {
+        "message": "Album not found",
+        "error": {}
+    },
     "code": 404
 }
 ```
+
+A `ValidationException` (422) keeps `message` generic (`"An error occurred during execution"`) and
+puts the field → messages map in `error`. Every other exception uses its own message in `error`'s
+place and, only when `APP_DEBUG=true`, adds `file`/`line`/`trace` to `error` — with `APP_DEBUG=false`
+a `500` additionally masks its message to `"An unexpected error occurred."` (`app/Exceptions/ApiExceptionRenderer.php`).
 
 **Paginated list** (`GET /users`, `GET /albums`) — items are wrapped alongside a `pagination` block:
 ```json
@@ -565,3 +635,14 @@ An unknown `sort` attribute or an out-of-range `per_page` returns `422`. Example
 curl "http://localhost:8090/users?first_name=jo&sort=-created_at&per_page=50&page=2" \
   -H "Authorization: Bearer <token>"
 ```
+
+A few edge cases worth knowing:
+
+- **Default order is `id` ascending** on every list endpoint when `sort` is omitted, or resolves to
+  no whitelisted field.
+- **An out-of-range `page` returns an empty `items` array**, not the last valid page.
+- **`pagination.last_page` is `0`** for an empty result set (`total: 0`) — a deliberate departure
+  from the framework default of `1`.
+- **LIKE-filter values are escaped**: literal `%`, `_` and `\` in `first_name`, `title`, etc. are
+  matched as literal characters, not SQL wildcards.
+- An empty filter value (`?title=`) is treated as **absent**, never as `title = NULL`.
