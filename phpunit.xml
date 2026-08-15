@@ -2,6 +2,7 @@
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="tests/bootstrap.php"
+         cacheDirectory=".phpunit.cache"
          colors="true"
 >
     <testsuites>
@@ -12,11 +13,46 @@
             <directory>tests/Feature</directory>
         </testsuite>
     </testsuites>
+    <!--
+        Coverage scope. `app/` is the whole of the application's own code;
+        routes/, config/, database/ and bootstrap/ are wiring, not logic, and
+        are exercised by the suite without being measured by it.
+
+        app/Contracts/ holds nothing but interfaces: a file with no executable
+        lines is 0/0, neutral for the total either way, so this exclusion only
+        keeps the HTML report to real code.
+    -->
     <source>
         <include>
             <directory>app</directory>
         </include>
+        <exclude>
+            <directory>app/Contracts</directory>
+        </exclude>
     </source>
+    <!--
+        NO <report> child here, on purpose. PHPUnit skips the ENTIRE test run
+        when a coverage report is configured but no driver is loaded
+        (TextUI\Application gates the run on CodeCoverageInitializationStatus,
+        and Runtime::hasPCOV() is false while pcov.enabled=0). Since pcov ships
+        disabled in the image so `make test` costs nothing, adding a <report>
+        child here would make every `make test` run zero tests and exit
+        non-zero. The report destinations are passed on the command line
+        instead, by the `coverage` target in the Makefile — the one place that
+        also turns pcov on. Everything below applies to that run.
+
+        includeUncoveredFiles is what makes the gate mean anything: without it
+        a file that no test ever loads vanishes from the report instead of
+        showing up as 0%.
+
+        pathCoverage must stay false: pcov collects line coverage only, and
+        branch/path coverage needs Xdebug — asking for it aborts the run.
+    -->
+    <coverage includeUncoveredFiles="true"
+              pathCoverage="false"
+              ignoreDeprecatedCodeUnits="false"
+              disableCodeCoverageIgnore="false"
+    />
     <!--
         Test configuration lives in .env.testing, loaded mutably by
         tests/bootstrap.php (see that file for why it can't come from a

@@ -32,6 +32,30 @@ RUN apt-get update \
     && a2enmod rewrite \
     && rm -rf /var/lib/apt/lists/*
 
+# Code-coverage driver, in its own layer so a pcov failure never invalidates
+# the expensive imagick layer above. pcov (not Xdebug) because it exists only
+# to collect coverage and costs a fraction of Xdebug's overhead.
+#
+# It is compiled in but DISABLED by default (`pcov.enabled=0`): at 0 pcov does
+# not shadow-copy opcode arrays, so `make test` — the TDD inner loop — pays
+# literally nothing. Coverage runs opt in per-process with `php -d
+# pcov.enabled=1` (see the `coverage` target in the Makefile). The numeric `0`
+# matters: PHPUnit's driver check is `ini_get('pcov.enabled') === '1'`, a
+# strict string comparison that `On`/`true` are not guaranteed to satisfy.
+#
+# Note that `php artisan test` CANNOT carry that flag: Collision's TestCommand
+# re-execs `php vendor/phpunit/phpunit/phpunit` in a child process and forwards
+# argv only, never the parent's -d overrides — so it would pass the driver
+# check in the parent and then silently collect nothing. That is why
+# `make coverage` calls vendor/bin/phpunit directly.
+#
+# CI installs its own driver via shivammathur/setup-php (`coverage: pcov` in
+# .github/workflows/ci.yml) — keep the two in step.
+RUN pecl install pcov \
+    && docker-php-ext-enable pcov \
+    && printf 'pcov.enabled=0\npcov.directory=/var/www/html\npcov.exclude="~/(vendor|tests|storage|bootstrap/cache)/~"\n' \
+        >> /usr/local/etc/php/conf.d/docker-php-ext-pcov.ini
+
 # Serve from public/ (Laravel document root) with .htaccess overrides allowed.
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -i 's|DocumentRoot /var/www/html|DocumentRoot /var/www/html/public|g' \

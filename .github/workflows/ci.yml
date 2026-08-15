@@ -6,7 +6,7 @@ on:
 
 jobs:
   checks:
-    name: cs-fixer · phpstan · tests
+    name: cs-fixer · phpstan · tests · coverage
     runs-on: ubuntu-latest
 
     services:
@@ -51,7 +51,9 @@ jobs:
         with:
           php-version: '8.5'
           extensions: imagick, pdo_mysql, mysqli, pcntl, dom, xml
-          coverage: none
+          # pcov backs the 100% coverage gate below. The Dockerfile `base` stage
+          # installs the same driver for local `make coverage` — keep them in step.
+          coverage: pcov
           tools: composer:v2
 
       - name: Cache Composer packages
@@ -75,5 +77,44 @@ jobs:
       - name: Run migrations
         run: php artisan migrate --force --database=mysql_testing
 
-      - name: Run tests
-        run: php artisan test
+      # Both suites must run in ONE process: coverage is merged across suites at
+      # the end of the run, so a split would have the second overwrite the
+      # first. This replaces a plain `artisan test` — the pass/fail signal is
+      # identical, and running the suite twice would only double the wall clock.
+      #
+      # PHPUnit is invoked directly, not via `artisan test`: Collision re-execs
+      # PHPUnit in a child process that never inherits `-d` ini overrides, so
+      # the run would silently collect nothing.
+      #
+      # pcov.enabled/directory are pinned on the command line rather than
+      # trusted to whatever setup-php's `coverage: pcov` leaves in the ini —
+      # without an ENABLED driver (the check is `ini_get('pcov.enabled') ===
+      # '1'`) PHPUnit skips the run entirely. Keep this invocation in step with
+      # the `coverage` target in the Makefile.
+      - name: Run tests with coverage
+        run: |
+          php -d pcov.enabled=1 \
+              -d pcov.directory="$GITHUB_WORKSPACE" \
+              -d pcov.exclude='~/(vendor|tests|storage|bootstrap/cache)/~' \
+              vendor/bin/phpunit \
+              --coverage-clover tests/_output/coverage.xml \
+              --coverage-html tests/_output/coverage
+
+      # Reports the number without failing the build while the suite is being
+      # driven up to 100%. Once it lands, `continue-on-error` comes off and this
+      # becomes a hard gate.
+      - name: Enforce 100% coverage
+        continue-on-error: true
+        run: php tests/bin/coverage-check.php tests/_output/coverage.xml
+
+      # On a red gate, the HTML report gives the same per-file drill-down locally
+      - name: Upload coverage report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-html
+          path: tests/_output/coverage/
+          retention-days: 7
+          # the report is absent when the run itself failed before writing it —
+          # don't turn that into a second, misleading failure
+          if-no-files-found: ignore

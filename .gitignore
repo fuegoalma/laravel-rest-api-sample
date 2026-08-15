@@ -26,6 +26,8 @@
 /storage/*.key
 /storage/app/testing
 /storage/pail
+# generated coverage reports (`make coverage`): Clover XML + the HTML drill-down
+/tests/_output
 /vendor
 _ide_helper.php
 Homestead.json

@@ -4,12 +4,17 @@ WEB := $(DC) exec -T web
 # environment, which docker compose exec does not forward into the container
 # — force it on so `make test*` gets pao's compact output when run by an agent.
 WEB_PAO := $(DC) exec -T -e PAO_FORCE=1 web
+# The coverage run turns pao off: it injects --no-output, which suppresses the
+# failure detail you need when the gate goes red, and its JSON blob would bury
+# the gate's own per-file report.
+WEB_COV := $(DC) exec -T -e PAO_DISABLE=1 web
 
 .PHONY: help init setup up down restart rebuild logs sh \
         migrate migrate-main migrate-test \
         seed seed-clear \
         refresh-token-prune rbac-assign \
         test test-unit test-functional test-one \
+        coverage coverage-html \
         cs-check cs-fix stan
 
 help:
@@ -31,6 +36,8 @@ help:
 	@echo "  test-unit            Run unit tests only"
 	@echo "  test-functional      Run feature tests only"
 	@echo "  test-one class=<TestClass[::testMethod]>   Run one class/test"
+	@echo "  coverage             Run the suite with coverage and enforce the 100% gate"
+	@echo "  coverage-html        Same as coverage, then print the HTML report path"
 	@echo "  cs-check             Show PSR-12 code style violations (dry-run)"
 	@echo "  cs-fix               Auto-fix PSR-12 code style violations"
 	@echo "  stan                 Run PHPStan (Larastan) static analysis"
@@ -91,6 +98,31 @@ test-functional:
 
 test-one:
 	$(WEB_PAO) php artisan test --filter="$(class)"
+
+# Both suites must run in ONE phpunit process: coverage is merged across suites
+# at the end of the run, so two separate runs would have the second overwrite
+# the first.
+#
+# This deliberately does NOT go through `php artisan test`. Collision's
+# TestCommand re-execs `php vendor/phpunit/phpunit/phpunit` in a child process,
+# forwarding argv and two COLLISION_* env vars but NOT the parent's `-d` ini
+# overrides — so `php -d pcov.enabled=1 artisan test --coverage` would pass
+# Collision's driver check in the parent and then silently collect nothing in
+# the child. Calling PHPUnit directly is equivalent in every other respect: the
+# child artisan spawns bootstraps the app the same way, via tests/bootstrap.php.
+#
+# The report destinations are on the command line, not in phpunit.xml: PHPUnit
+# skips the whole test run when a report is configured but no driver is loaded,
+# and pcov ships disabled in the image (see the Dockerfile), so putting them
+# there would break `make test`.
+coverage:
+	$(WEB_COV) php -d pcov.enabled=1 vendor/bin/phpunit \
+		--coverage-clover tests/_output/coverage.xml \
+		--coverage-html tests/_output/coverage
+	$(WEB_COV) php tests/bin/coverage-check.php tests/_output/coverage.xml
+
+coverage-html: coverage
+	@echo "HTML report: tests/_output/coverage/index.html"
 
 cs-check:
 	$(WEB) php vendor/bin/php-cs-fixer fix --dry-run --diff
