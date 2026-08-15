@@ -4,7 +4,7 @@ namespace Tests\Unit;
 
 use App\Http\Middleware\LoginRateLimiter;
 use Closure;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,7 +15,7 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
  * (for the Cache facade / container) rather than Tests\TestCase, which does
  * unrelated DB fixture setup.
  */
-class LoginRateLimiterTest extends TestCase
+class LoginRateLimiterTest extends AppTestCase
 {
     private const int MAX_ATTEMPTS = 3;
     private const int WINDOW = 60;

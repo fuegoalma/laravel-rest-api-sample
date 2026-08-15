@@ -8,11 +8,14 @@ use App\Models\User;
 use App\Repositories\PermissionRepository;
 use App\Repositories\RoleRepository;
 use App\Services\AccessControlService;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
-class AccessControlServiceTest extends TestCase
+/**
+ * On AppTestCase, not UnitTestCase: AccessControlService resolves the current user through the Auth facade.
+ */
+class AccessControlServiceTest extends AppTestCase
 {
     private AccessControlService $service;
     private PermissionRepository $permissionsMock;

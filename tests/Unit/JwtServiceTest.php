@@ -5,9 +5,9 @@ namespace Tests\Unit;
 use App\Services\JwtService;
 use Firebase\JWT\JWT;
 use InvalidArgumentException;
-use PHPUnit\Framework\TestCase;
+use Tests\UnitTestCase;
 
-class JwtServiceTest extends TestCase
+class JwtServiceTest extends UnitTestCase
 {
     private const string SECRET = 'unit-test-secret-that-is-long-enough-for-hs256';
     private const string OTHER_SECRET = 'another-secret-that-is-long-enough-for-hs256';

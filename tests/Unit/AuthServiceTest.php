@@ -11,9 +11,12 @@ use App\Services\JwtService;
 use App\Services\RefreshTokenService;
 use App\Services\UserService;
 use Illuminate\Auth\AuthenticationException;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 
-class AuthServiceTest extends TestCase
+/**
+ * On AppTestCase, not UnitTestCase: credential checks go through User::validatePassword()/getEncryptedPassword(), i.e. the Hash facade.
+ */
+class AuthServiceTest extends AppTestCase
 {
     private AuthService $service;
     private UserRepository $repositoryMock;

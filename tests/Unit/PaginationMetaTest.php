@@ -4,9 +4,9 @@ namespace Tests\Unit;
 
 use App\DTOs\PaginationMeta;
 use Illuminate\Pagination\LengthAwarePaginator;
-use PHPUnit\Framework\TestCase;
+use Tests\UnitTestCase;
 
-class PaginationMetaTest extends TestCase
+class PaginationMetaTest extends UnitTestCase
 {
     private function paginator(int $itemCount, int $pageSize, int $currentPage): LengthAwarePaginator
     {

@@ -6,11 +6,14 @@ use App\Contracts\Service\AlbumServiceInterface;
 use App\Models\User;
 use App\Repositories\UserRepository;
 use App\Services\UserService;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Tests\Unit\Concerns\InteractsWithTransactions;
+use Tests\Concerns\InteractsWithTransactions;
 
-class UserServiceTest extends TestCase
+/**
+ * On AppTestCase, not UnitTestCase: create() hashes the plain password through the Hash facade; running this on UnitTestCase fails with 'Target class [hash] does not exist'.
+ */
+class UserServiceTest extends AppTestCase
 {
     use InteractsWithTransactions;
 

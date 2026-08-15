@@ -7,13 +7,16 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Repositories\RoleRepository;
 use App\Services\RoleService;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
-use Tests\Unit\Concerns\InteractsWithTransactions;
+use Tests\Concerns\InteractsWithTransactions;
 
-class RoleServiceTest extends TestCase
+/**
+ * On AppTestCase, not UnitTestCase: the guard clauses throw via ValidationException::withMessages(), which resolves the validator binding internally.
+ */
+class RoleServiceTest extends AppTestCase
 {
     use InteractsWithTransactions;
 

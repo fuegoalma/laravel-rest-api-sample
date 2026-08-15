@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Unit\Concerns;
+namespace Tests\Concerns;
 
 use App\Contracts\Service\TransactionRunnerInterface;
 

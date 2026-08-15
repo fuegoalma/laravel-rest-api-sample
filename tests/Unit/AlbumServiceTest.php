@@ -7,12 +7,15 @@ use App\Models\Album;
 use App\Repositories\AlbumRepository;
 use App\Repositories\PhotoRepository;
 use App\Services\AlbumService;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-class AlbumServiceTest extends TestCase
+/**
+ * On AppTestCase, not UnitTestCase: the delete path dispatches DeleteAlbumDirectoryJob, so the test needs Queue::fake() and a container to dispatch through.
+ */
+class AlbumServiceTest extends AppTestCase
 {
     private AlbumService $service;
     private AlbumRepository $repositoryMock;

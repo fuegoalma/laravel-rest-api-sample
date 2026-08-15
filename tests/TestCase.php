@@ -2,11 +2,12 @@
 
 namespace Tests;
 
+use App\Models\Album;
+use App\Models\Photo;
 use App\Models\Role;
 use App\Models\User;
 use App\Providers\AppServiceProvider;
 use App\Services\JwtService;
-use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -17,8 +18,14 @@ use Illuminate\Support\Facades\DB;
  * data — only the per-test rows are truncated between tests, and only
  * non-system roles are removed, so the suite never depends on rerunning
  * migrations between tests (only once, via `php artisan migrate --database=mysql_testing`).
+ *
+ * The fixture builders below go through the model factories in
+ * database/factories/ so there is one fixture layer rather than two that
+ * drift. They keep their own defaults rather than adopting the factories'
+ * (a faker email, a real bcrypt hash), because tests assert on those exact
+ * values; a test that wants *generated* data should call the factory itself.
  */
-abstract class TestCase extends BaseTestCase
+abstract class TestCase extends AppTestCase
 {
     protected const string AUTH_USER_EMAIL = 'auth.user@example.com';
 
@@ -102,11 +109,14 @@ abstract class TestCase extends BaseTestCase
      */
     protected function insertRole(string $name, array $permissions, array $overrides = []): int
     {
-        $roleId = $this->insertRecord('roles', array_merge([
+        $roleId = (int) Role::factory()->create(array_merge([
             'name' => $name,
             'description' => 'Test role',
-        ], $overrides));
+        ], $overrides))->id;
 
+        // The role_permission pivot keys on the permission NAME (see
+        // Role::permissions()), and permissions are migration-seeded reference
+        // data with no factory of their own, so the link rows stay raw.
         foreach ($permissions as $permission) {
             DB::table('role_permission')->insert(['role_id' => $roleId, 'permission_name' => $permission]);
         }
@@ -124,14 +134,21 @@ abstract class TestCase extends BaseTestCase
      */
     protected function insertUser(array $overrides = []): int
     {
-        return $this->insertRecord('users', array_merge([
+        return (int) User::factory()->create(array_merge([
             'first_name' => 'John',
             'last_name' => 'Doe',
             'email' => 'john.doe@example.com',
+            // deliberately not a real hash: tests that log in pass their own
+            // via makePassword(), and the rest must never authenticate by luck
             'password_hash' => '$2y$13$hashedpassword',
-        ], $overrides));
+        ], $overrides))->id;
     }
 
+    /**
+     * Raw insert for the link and token tables that have no model factory
+     * (`user_role`, `role_permission`, `refresh_tokens`). Anything with a
+     * factory goes through the builders above instead.
+     */
     protected function insertRecord(string $table, array $data): int
     {
         return DB::table($table)->insertGetId($data);
@@ -168,20 +185,24 @@ abstract class TestCase extends BaseTestCase
     {
         $ownerId ??= $this->insertUser(['email' => 'owner+'.uniqid('', true).'@example.com']);
 
-        return $this->insertRecord('albums', array_merge([
+        return (int) Album::factory()->create(array_merge([
             'user_id' => $ownerId,
             'title' => 'Album '.uniqid('', true),
-        ], $overrides));
+        ], $overrides))->id;
     }
 
+    /**
+     * Photo fixture. ->uploaded() is PhotoFactory's SOURCE_PHOTO state, which
+     * is what this helper has always inserted; the factory's own default is
+     * SOURCE_SEED, for seeded demo rows.
+     */
     protected function insertPhoto(int $albumId, array $overrides = []): int
     {
-        return $this->insertRecord('photos', array_merge([
+        return (int) Photo::factory()->uploaded()->create(array_merge([
             'album_id' => $albumId,
             'title' => 'Photo '.uniqid('', true),
             'file_name' => uniqid('', true).'.webp',
-            'source' => 'photo',
-        ], $overrides));
+        ], $overrides))->id;
     }
 
     /**

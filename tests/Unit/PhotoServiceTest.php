@@ -9,13 +9,16 @@ use App\Repositories\AlbumRepository;
 use App\Repositories\PhotoRepository;
 use App\Services\ImageProcessor;
 use App\Services\PhotoService;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-class PhotoServiceTest extends TestCase
+/**
+ * On AppTestCase, not UnitTestCase: createInAlbum() translates ImageProcessingException via ValidationException::withMessages(), which resolves the validator binding internally — a container dependency that is invisible from the imports.
+ */
+class PhotoServiceTest extends AppTestCase
 {
     private PhotoService $service;
     private PhotoRepository $photoRepository;

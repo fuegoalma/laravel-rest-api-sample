@@ -3,7 +3,7 @@
 namespace Tests\Unit;
 
 use App\Http\Requests\User\UserSearchRequest;
-use Illuminate\Foundation\Testing\TestCase;
+use Tests\AppTestCase;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
  * page-size bounds, filter building) through a concrete subclass, mirroring
  * the original SearchFormTest against UserSearchForm.
  */
-class SearchFormTest extends TestCase
+class SearchFormTest extends AppTestCase
 {
     // ==================== sort ====================
 

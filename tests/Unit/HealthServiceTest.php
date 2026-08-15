@@ -4,10 +4,10 @@ namespace Tests\Unit;
 
 use App\Services\HealthService;
 use Illuminate\Database\ConnectionInterface;
-use PHPUnit\Framework\TestCase;
+use Tests\UnitTestCase;
 use RuntimeException;
 
-class HealthServiceTest extends TestCase
+class HealthServiceTest extends UnitTestCase
 {
     private ConnectionInterface $dbMock;
     private HealthService $service;

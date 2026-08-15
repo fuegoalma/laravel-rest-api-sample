@@ -4,14 +4,14 @@ namespace Tests\Unit;
 
 use App\Jobs\DeleteAlbumDirectoryJob;
 use League\Flysystem\FilesystemOperator;
-use PHPUnit\Framework\TestCase;
+use Tests\UnitTestCase;
 
 /**
  * The custom QueueInterface/DbQueue/SyncQueue abstraction from the original
  * app is gone — Laravel's native queue (database driver, `sync` in tests)
  * replaces it, so this only needs to verify the job's own handle() logic.
  */
-class DeleteAlbumDirectoryJobTest extends TestCase
+class DeleteAlbumDirectoryJobTest extends UnitTestCase
 {
     public function testHandleDeletesTheAlbumDirectory(): void
     {
