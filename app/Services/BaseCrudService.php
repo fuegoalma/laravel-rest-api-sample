@@ -68,12 +68,13 @@ abstract readonly class BaseCrudService implements ApiServiceInterface
         return $model;
     }
 
-    /**
-     * @throws NotFoundHttpException
+    /*
+     * delete() is deliberately NOT implemented here, even though
+     * ApiServiceInterface declares it: every resource's delete carries
+     * resource-specific cleanup — stored files for photos, the pseudo-delete
+     * rules for albums, owned-data teardown for users, the last-role-manager
+     * invariant for roles. A naive "find it, then delete it" default would be
+     * silently wrong for a future subclass that forgot to override it, so
+     * leaving the method implicitly abstract makes the compiler ask for it.
      */
-    public function delete(int $id): void
-    {
-        $model = $this->findOrFail($id);
-        $this->repository->delete($model);
-    }
 }

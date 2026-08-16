@@ -111,6 +111,24 @@ class PhotoServiceTest extends AppTestCase
         $this->service->createInAlbum(1, 'Broken', $this->createMock(UploadedFile::class));
     }
 
+    /**
+     * The file is stored before the row is written, so a failing insert would
+     * otherwise leave an orphan on disk that nothing ever reclaims.
+     */
+    public function testCreateInAlbumDeletesTheStoredFileWhenThePhotoRowCannotBeSaved(): void
+    {
+        $this->albumRepository->method('findById')->with(1)->willReturn($this->album(1));
+        $this->imageStorage->method('save')->willReturn('stored.webp');
+        $this->photoRepository->method('save')->willThrowException(new \RuntimeException('db is down'));
+
+        $this->imageStorage->expects($this->once())->method('delete')->with('1', 'stored.webp');
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('db is down');
+
+        $this->service->createInAlbum(1, 'Doomed', $this->createMock(UploadedFile::class));
+    }
+
     // ==================== delete ====================
 
     public function testDeleteRemovesRecordAndFile(): void
