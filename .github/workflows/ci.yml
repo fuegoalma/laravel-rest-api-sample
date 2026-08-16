@@ -100,11 +100,7 @@ jobs:
               --coverage-clover tests/_output/coverage.xml \
               --coverage-html tests/_output/coverage
 
-      # Reports the number without failing the build while the suite is being
-      # driven up to 100%. Once it lands, `continue-on-error` comes off and this
-      # becomes a hard gate.
       - name: Enforce 100% coverage
-        continue-on-error: true
         run: php tests/bin/coverage-check.php tests/_output/coverage.xml
 
       # On a red gate, the HTML report gives the same per-file drill-down locally

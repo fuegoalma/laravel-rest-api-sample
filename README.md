@@ -8,7 +8,7 @@ A REST API for **users, albums and photos** built with Laravel 13 (PHP 8.5) foll
 
 The project ships a full **CI/CD** pipeline on [GitHub Actions](.github/workflows/):
 
-- **CI** ([`ci.yml`](.github/workflows/ci.yml)) — runs on every push and pull request: code style (PHP CS Fixer), static analysis (PHPStan / Larastan), and the full PHPUnit suite against MySQL.
+- **CI** ([`ci.yml`](.github/workflows/ci.yml)) — runs on every push and pull request: code style (PHP CS Fixer), static analysis (PHPStan / Larastan), the full PHPUnit suite against MySQL, and a **100% code-coverage gate**.
 - **CD** ([`cd.yml`](.github/workflows/cd.yml)) — chains off a green CI on `master`: builds a self-contained production Docker image from the [`Dockerfile`](Dockerfile) (proving the app containerises and is deployable) and runs a `production` GitHub Environment deployment. The release step is simulated — this sample intentionally provisions no real server — but the whole CI → build → deploy chain runs on every green build.
 
 ---
@@ -128,7 +128,14 @@ make logs      # follow container logs
 
 ## File Storage
 
-Photo storage is abstracted behind [Flysystem](https://flysystem.thephpleague.com/) (`League\Flysystem\FilesystemOperator`). The application never touches the filesystem directly: [`ImageProcessor`](app/Services/ImageProcessor.php) transforms the upload (Imagick → resized WebP) and hands the bytes to the injected filesystem, so **where** files live is a single DI decision in [`app/Providers/AppServiceProvider.php`](app/Providers/AppServiceProvider.php):
+Photo storage is abstracted behind [Flysystem](https://flysystem.thephpleague.com/) (`League\Flysystem\FilesystemOperator`), and an upload passes through two independent seams:
+
+| Seam | Class | Responsibility |
+|---|---|---|
+| `ImageEncoderInterface` | [`ImagickWebpEncoder`](app/Services/ImagickWebpEncoder.php) | source file → resized WebP bytes |
+| `ImageStorageInterface` | [`ImageStorage`](app/Services/ImageStorage.php) | naming and persistence, through Flysystem |
+
+The bounding box and quality (`500×500`, quality `80`) are a published API contract, so they live in [`config/params.php`](config/params.php) rather than in the encoder, which declares no defaults of its own. The application never touches the filesystem directly, so **where** files live is a single DI decision in [`app/Providers/AppServiceProvider.php`](app/Providers/AppServiceProvider.php):
 
 ```php
 // local disk (default) — rooted at public/uploads/albums so the stored
@@ -228,7 +235,66 @@ make test-one class=UsersTest
 make test-one class=UsersTest::test_it_lists_users
 ```
 
-Feature tests extend `Tests\TestCase`, which truncates per-test tables (keeping the migration-seeded RBAC catalog/roles), authenticates as a `super_admin` fixture, and provides RBAC helpers (`actingAsUserWithRole()`, `assignRole()`, `insertRecord()`, …). Unit tests mock the repositories (and `ImageProcessor` for `PhotoService`), so they need no database.
+There are three test base classes; pick the cheapest one that works:
+
+| Base | Gives you | Use for |
+|---|---|---|
+| `Tests\UnitTestCase` | PHPUnit only — no application | a class in isolation, collaborators doubled |
+| `Tests\AppTestCase` | a booted app, no fixtures, no auth | middleware, form requests, anything reaching a facade |
+| `Tests\TestCase` | the above plus truncation, fixtures and a Bearer token | endpoint tests and anything touching the DB |
+
+`Tests\TestCase` truncates per-test tables (keeping the migration-seeded RBAC catalog/roles), authenticates as a `super_admin` fixture, and provides RBAC and fixture helpers (`actingAsUserWithRole()`, `assignRole()`, `insertUser()`, `insertAlbum()`, …), all backed by the model factories in `database/factories/`.
+
+### Code Coverage
+
+The suite is held at **100% line coverage** of `app/` (excluding `app/Contracts/`, which is pure interfaces). Coverage is collected with [pcov](https://github.com/krakjoe/pcov), which is baked into the image but disabled by default, so ordinary test runs pay nothing for it.
+
+```bash
+make coverage        # run the suite with coverage and enforce the gate
+make coverage-html   # the same, then print the HTML report path
+```
+
+Reports land in `tests/_output/` (gitignored): `coverage.xml` (Clover) and `coverage/index.html`. The gate itself is [`tests/bin/coverage-check.php`](tests/bin/coverage-check.php), which names every offending file and its uncovered lines:
+
+```
+Files below 100% line coverage (1):
+
+  app/Services/PhotoUrlBuilder.php                            75.00%  (6/8)
+      uncovered lines: 17, 23
+
+Total line coverage: 99.80% (1022/1024 statements), required 100.00%
+
+Coverage gate FAILED.
+```
+
+Worth knowing:
+
+- **`make coverage` calls PHPUnit directly, not `php artisan test`** — Collision re-execs PHPUnit in a child process that never inherits `-d pcov.enabled=1`, so routing it through artisan would silently collect nothing.
+- **Both suites run in one PHPUnit process**: coverage is merged at the end of a run, so splitting them would have the second report overwrite the first.
+- **`@codeCoverageIgnore` needs a written justification** explaining why the code is unreachable *by construction*. There is exactly one in the tree.
+- **Never add `@covers` / `#[CoversClass]`** — they narrow what a test is credited with and silently lower the total.
+
+---
+
+## Test-Driven Development
+
+New behaviour is written test-first: write the test, watch it fail for the right reason, write the least code that makes it pass, then refactor. A test that has never been seen red has not been shown to test anything.
+
+```bash
+make test-one class=UsersTest   # the tight loop
+make coverage                   # before calling anything done
+```
+
+Adding an endpoint, in order:
+
+1. Migration, model, and the OpenAPI entry in `resources/openapi/openapi.yaml`.
+2. **Failing tests first** — a Feature test for the endpoint, unit tests for any new service logic.
+3. Repository and service (with their contracts in `app/Contracts/`).
+4. Create/update/search FormRequests.
+5. A controller extending `ApiController`, implementing `accessResource()` and `resource()`.
+6. Permissions seeded in a migration — and granted to `super_admin`.
+7. Routes, registered *before* the generic `apiResource` calls.
+8. `make coverage` green, then `make cs-check` and `make stan`.
 
 ---
 
@@ -286,7 +352,7 @@ Verify with `codegraph --version`, then run `codegraph init` from the project ro
 
 The project ships a two-stage GitHub Actions pipeline — the two badges at the top of this README reflect the latest runs on the default branch:
 
-- **CI** ([`ci.yml`](.github/workflows/ci.yml)) — runs on every push and pull request. It installs dependencies (natively on the runner via `shivammathur/setup-php`, PHP 8.5 + Imagick), spins up a MySQL service, and runs the same three gates as locally: code style (PHP CS Fixer), static analysis (PHPStan / Larastan), and the full PHPUnit suite. Keep it in sync with the `Makefile` targets (`cs-check`, `stan`, `test`).
+- **CI** ([`ci.yml`](.github/workflows/ci.yml)) — runs on every push and pull request. It installs dependencies (natively on the runner via `shivammathur/setup-php`, PHP 8.5 + Imagick), spins up a MySQL service, and runs the same four gates as locally: code style (PHP CS Fixer), static analysis (PHPStan / Larastan), the full PHPUnit suite, and the 100% coverage gate — whose HTML report uploads as a build artifact when it goes red. Keep it in sync with the `Makefile` targets (`cs-check`, `stan`, `test`, `coverage`).
 - **CD** ([`cd.yml`](.github/workflows/cd.yml)) — runs only *after* CI passes on `master`. It builds the self-contained production image (the `prod` stage of the [`Dockerfile`](Dockerfile), via Buildx with GHA layer cache) to prove the app containerises and is deployable, then runs a deployment through a `production` GitHub Environment. The release step itself is **simulated** — this sample intentionally provisions no real server — but the complete CI → build → deploy chain runs on every green build.
 
 ---
@@ -332,6 +398,8 @@ The project ships a two-stage GitHub Actions pipeline — the two badges at the 
 ├── tests/
 │   ├── Feature/            # Feature (integration) tests
 │   ├── Unit/               # Unit tests
+│   ├── bin/                # coverage-check.php — the 100% coverage gate
+│   ├── _output/            # Generated coverage reports (gitignored)
 │   └── bootstrap.php       # Loads .env.testing mutably
 ├── init.sh                 # First-time project initialization (.env)
 ├── setup.sh                # Docker up, deps, key, DB creation + migration
