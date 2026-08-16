@@ -92,7 +92,8 @@ class ImageStorageTest extends UnitTestCase
 
     public function testSaveTranslatesAFilesystemFailureIntoImageProcessingException(): void
     {
-        $this->filesystem->method('write')
+        $this->filesystem->expects($this->once())
+            ->method('write')
             ->willThrowException(UnableToWriteFile::atLocation('7/x.webp'));
 
         $this->expectException(ImageProcessingException::class);

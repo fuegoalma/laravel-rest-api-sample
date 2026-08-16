@@ -24,8 +24,10 @@ class AccessControlServiceTest extends AppTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->permissionsMock = $this->createMock(PermissionRepository::class);
-        $this->rolesMock = $this->createMock(RoleRepository::class);
+        // stubs, not mocks: every test here asserts on the service's answer,
+        // never on how it queried the repositories
+        $this->permissionsMock = $this->createStub(PermissionRepository::class);
+        $this->rolesMock = $this->createStub(RoleRepository::class);
         $this->service = new AccessControlService($this->permissionsMock, $this->rolesMock);
     }
 
@@ -160,8 +162,8 @@ class AccessControlServiceTest extends AppTestCase
     {
         Auth::shouldReceive('id')->andReturn($userId);
 
-        $this->permissionsMock->method('namesByUser')->with($userId)->willReturn($permissions);
-        $this->rolesMock->method('namesByUser')->with($userId)->willReturn($roles);
+        $this->permissionsMock->method('namesByUser')->willReturn($permissions);
+        $this->rolesMock->method('namesByUser')->willReturn($roles);
     }
 
     private function photoOwnedBy(int $userId): Photo

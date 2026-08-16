@@ -7,66 +7,77 @@ use App\Models\Album;
 use App\Repositories\AlbumRepository;
 use App\Repositories\PhotoRepository;
 use App\Services\AlbumService;
-use Tests\AppTestCase;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Queue;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\AppTestCase;
 
 /**
- * On AppTestCase, not UnitTestCase: the delete path dispatches DeleteAlbumDirectoryJob, so the test needs Queue::fake() and a container to dispatch through.
+ * On AppTestCase, not UnitTestCase: the delete path dispatches
+ * DeleteAlbumDirectoryJob, so the test needs Queue::fake() and a container to
+ * dispatch through.
+ *
+ * Collaborators default to stubs and the service is built per test by
+ * service(), so a test that verifies an interaction passes its own mock in.
+ * Doubling everything as a mock up front would claim every test verifies
+ * every collaborator, which is what PHPUnit's "no expectations configured"
+ * notice is complaining about.
  */
 class AlbumServiceTest extends AppTestCase
 {
-    private AlbumService $service;
-    private AlbumRepository $repositoryMock;
-    private PhotoRepository $photoRepositoryMock;
+    private AlbumRepository $albums;
+
+    private PhotoRepository $photos;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repositoryMock = $this->createMock(AlbumRepository::class);
-        $this->photoRepositoryMock = $this->createMock(PhotoRepository::class);
-        $this->service = new AlbumService($this->repositoryMock, $this->photoRepositoryMock);
+
+        $this->albums = $this->createStub(AlbumRepository::class);
+        $this->photos = $this->createStub(PhotoRepository::class);
 
         Queue::fake();
+    }
+
+    private function service(?AlbumRepository $albums = null, ?PhotoRepository $photos = null): AlbumService
+    {
+        return new AlbumService($albums ?? $this->albums, $photos ?? $this->photos);
+    }
+
+    private function album(int $id, bool $isDeleted = false, ?string $reason = null): Album
+    {
+        $album = new Album();
+        $album->id = $id;
+        $album->is_deleted = $isDeleted;
+        $album->delete_reason = $reason;
+
+        return $album;
     }
 
     // ==================== findOrFail ====================
 
     public function testFindOrFailReturnsAlbumWhenExists(): void
     {
-        $album = new Album();
-        $album->id = 1;
+        $album = $this->album(1);
         $album->title = 'My Album';
+        $this->albums->method('findById')->willReturn($album);
 
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('findById')
-            ->with(1)
-            ->willReturn($album);
-
-        $result = $this->service->findOrFail(1);
-
-        $this->assertEquals('My Album', $result->title);
+        $this->assertEquals('My Album', $this->service()->findOrFail(1)->title);
     }
 
     public function testFindOrFailThrowsNotFoundHttpExceptionWhenAlbumDoesNotExist(): void
     {
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('findById')
-            ->with(99999)
-            ->willReturn(null);
+        $this->albums->method('findById')->willReturn(null);
 
         $this->expectException(NotFoundHttpException::class);
-        $this->service->findOrFail(99999);
+        $this->service()->findOrFail(99999);
     }
 
     // ==================== create ====================
 
     public function testCreateReturnsSavedAlbum(): void
     {
-        $result = $this->service->create([
+        $result = $this->service()->create([
             'user_id' => 1,
             'title' => 'New Album',
         ]);
@@ -78,27 +89,15 @@ class AlbumServiceTest extends AppTestCase
 
     public function testDeleteRemovesPhotosAlbumAndUploads(): void
     {
-        $album = new Album();
-        $album->id = 1;
-
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('findById')
-            ->with(1)
-            ->willReturn($album);
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->method('findById')->with(1)->willReturn($this->album(1));
+        $albums->expects($this->once())->method('deleteByIds')->with([1]);
 
         // photos are batch-deleted before the album, not left to the FK cascade
-        $this->photoRepositoryMock
-            ->expects($this->once())
-            ->method('deleteByAlbumIds')
-            ->with([1]);
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->expects($this->once())->method('deleteByAlbumIds')->with([1]);
 
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('deleteByIds')
-            ->with([1]);
-
-        $this->service->delete(1);
+        $this->service($albums, $photos)->delete(1);
 
         // the file cleanup is deferred to the queue, one job per album
         Queue::assertPushed(DeleteAlbumDirectoryJob::class, fn ($job) => $job->subDir === '1');
@@ -107,23 +106,14 @@ class AlbumServiceTest extends AppTestCase
     public function testDeleteByUserWipesEveryOwnedAlbumPhotosAndFiles(): void
     {
         // soft-deleted albums are included — findIdsByUser returns them all
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('findIdsByUser')
-            ->with(7)
-            ->willReturn([10, 20]);
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->method('findIdsByUser')->with(7)->willReturn([10, 20]);
+        $albums->expects($this->once())->method('deleteByIds')->with([10, 20]);
 
-        $this->photoRepositoryMock
-            ->expects($this->once())
-            ->method('deleteByAlbumIds')
-            ->with([10, 20]);
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->expects($this->once())->method('deleteByAlbumIds')->with([10, 20]);
 
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('deleteByIds')
-            ->with([10, 20]);
-
-        $this->service->deleteByUser(7);
+        $this->service($albums, $photos)->deleteByUser(7);
 
         Queue::assertPushed(DeleteAlbumDirectoryJob::class, 2);
     }
@@ -133,52 +123,39 @@ class AlbumServiceTest extends AppTestCase
      */
     public function testDeleteByUserWithNoAlbumsIsNoOp(): void
     {
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('findIdsByUser')
-            ->with(7)
-            ->willReturn([]);
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->method('findIdsByUser')->with(7)->willReturn([]);
+        $albums->expects($this->never())->method('deleteByIds');
 
-        $this->photoRepositoryMock->expects($this->never())->method('deleteByAlbumIds');
-        $this->repositoryMock->expects($this->never())->method('deleteByIds');
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->expects($this->never())->method('deleteByAlbumIds');
 
-        $this->service->deleteByUser(7);
+        $this->service($albums, $photos)->deleteByUser(7);
 
         Queue::assertNothingPushed();
     }
 
     public function testDeleteThrowsNotFoundHttpExceptionWhenAlbumDoesNotExist(): void
     {
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('findById')
-            ->with(99999)
-            ->willReturn(null);
-
-        $this->repositoryMock
-            ->expects($this->never())
-            ->method('deleteByIds');
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->method('findById')->with(99999)->willReturn(null);
+        $albums->expects($this->never())->method('deleteByIds');
 
         $this->expectException(NotFoundHttpException::class);
-        $this->service->delete(99999);
+        $this->service($albums)->delete(99999);
     }
 
     // ==================== softDelete / restore ====================
 
     public function testSoftDeleteFlagsAlbumWithReason(): void
     {
-        $album = new Album();
-        $album->id = 1;
-        $album->is_deleted = false;
+        $album = $this->album(1);
 
-        $this->repositoryMock->method('findById')->with(1)->willReturn($album);
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('save')
-            ->with($album)
-            ->willReturn(true);
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->method('findById')->with(1)->willReturn($album);
+        $albums->expects($this->once())->method('save')->with($album)->willReturn(true);
 
-        $this->service->softDelete(1, 'spam');
+        $this->service($albums)->softDelete(1, 'spam');
 
         $this->assertTrue($album->is_deleted);
         $this->assertSame('spam', $album->delete_reason);
@@ -186,36 +163,26 @@ class AlbumServiceTest extends AppTestCase
 
     public function testSoftDeleteIsIdempotent(): void
     {
-        $album = new Album();
-        $album->id = 1;
-        $album->is_deleted = true;
-        $album->delete_reason = 'original';
+        $album = $this->album(1, true, 'original');
 
-        $this->repositoryMock->method('findById')->with(1)->willReturn($album);
-        $this->repositoryMock
-            ->expects($this->never())
-            ->method('save');
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->method('findById')->with(1)->willReturn($album);
+        $albums->expects($this->never())->method('save');
 
-        $this->service->softDelete(1, 'second attempt');
+        $this->service($albums)->softDelete(1, 'second attempt');
 
         $this->assertSame('original', $album->delete_reason);
     }
 
     public function testRestoreClearsFlagAndReason(): void
     {
-        $album = new Album();
-        $album->id = 1;
-        $album->is_deleted = true;
-        $album->delete_reason = 'mistake';
+        $album = $this->album(1, true, 'mistake');
 
-        $this->repositoryMock->method('findById')->with(1)->willReturn($album);
-        $this->repositoryMock
-            ->expects($this->once())
-            ->method('save')
-            ->with($album)
-            ->willReturn(true);
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->method('findById')->with(1)->willReturn($album);
+        $albums->expects($this->once())->method('save')->with($album)->willReturn(true);
 
-        $result = $this->service->restore(1);
+        $result = $this->service($albums)->restore(1);
 
         $this->assertFalse($album->is_deleted);
         $this->assertNull($album->delete_reason);
@@ -226,14 +193,14 @@ class AlbumServiceTest extends AppTestCase
 
     public function testGetByUserScopesToOwnerAndAliveAlbums(): void
     {
-        $this->repositoryMock
-            ->expects($this->once())
+        $albums = $this->createMock(AlbumRepository::class);
+        $albums->expects($this->once())
             ->method('getAllDP')
             ->with($this->callback(
                 fn ($criteria) => $criteria->scope === ['user_id' => 7, 'is_deleted' => 0]
             ))
             ->willReturn(new LengthAwarePaginator([], 0, 20));
 
-        $this->service->getByUser(7);
+        $this->service($albums)->getByUser(7);
     }
 }

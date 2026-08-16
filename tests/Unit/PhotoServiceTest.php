@@ -5,83 +5,97 @@ namespace Tests\Unit;
 use App\Exceptions\ImageProcessingException;
 use App\Models\Album;
 use App\Models\Photo;
+use App\Contracts\Service\ImageStorageInterface;
 use App\Repositories\AlbumRepository;
 use App\Repositories\PhotoRepository;
-use App\Contracts\Service\ImageStorageInterface;
 use App\Services\PhotoService;
-use Tests\AppTestCase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Tests\AppTestCase;
 
 /**
  * On AppTestCase, not UnitTestCase: createInAlbum() translates ImageProcessingException via ValidationException::withMessages(), which resolves the validator binding internally — a container dependency that is invisible from the imports.
  */
 class PhotoServiceTest extends AppTestCase
 {
-    private PhotoService $service;
-    private PhotoRepository $photoRepository;
-    private AlbumRepository $albumRepository;
-    private ImageStorageInterface $imageStorage;
+    private PhotoRepository $photos;
+
+    private AlbumRepository $albums;
+
+    private ImageStorageInterface $storage;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->photoRepository = $this->createMock(PhotoRepository::class);
-        $this->albumRepository = $this->createMock(AlbumRepository::class);
-        $this->imageStorage = $this->createMock(ImageStorageInterface::class);
-        $this->service = new PhotoService(
-            $this->photoRepository,
-            $this->albumRepository,
-            $this->imageStorage,
-        );
+
+        // The album repository is only ever asked whether the album exists, so
+        // it stays a stub; the other two are passed in per test by whichever
+        // test actually verifies them.
+        $this->albums = $this->createStub(AlbumRepository::class);
+        $this->photos = $this->createStub(PhotoRepository::class);
+        $this->storage = $this->createStub(ImageStorageInterface::class);
+    }
+
+    private function service(?PhotoRepository $photos = null, ?ImageStorageInterface $storage = null): PhotoService
+    {
+        return new PhotoService($photos ?? $this->photos, $this->albums, $storage ?? $this->storage);
+    }
+
+    private function albumExists(int $id): void
+    {
+        $this->albums->method('findById')->willReturn($this->album($id));
+    }
+
+    private function albumMissing(): void
+    {
+        $this->albums->method('findById')->willReturn(null);
     }
 
     // ==================== getByAlbum ====================
 
     public function testGetByAlbumReturnsDataProviderWhenAlbumExists(): void
     {
-        $this->albumRepository
-            ->method('findById')
-            ->with(1)
-            ->willReturn($this->album(1));
+        $this->albumExists(1);
 
         $paginator = new LengthAwarePaginator([], 0, 20);
-        $this->photoRepository
-            ->expects($this->once())
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->expects($this->once())
             ->method('getAllDP')
             ->with($this->callback(
                 fn ($criteria) => $criteria->scope === ['album_id' => 1]
             ))
             ->willReturn($paginator);
 
-        $this->assertSame($paginator, $this->service->getByAlbum(1));
+        $this->assertSame($paginator, $this->service($photos)->getByAlbum(1));
     }
 
     public function testGetByAlbumThrowsNotFoundWhenAlbumMissing(): void
     {
-        $this->albumRepository->method('findById')->with(99999)->willReturn(null);
-        $this->photoRepository->expects($this->never())->method('getAllDP');
+        $this->albumMissing();
+
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->expects($this->never())->method('getAllDP');
 
         $this->expectException(NotFoundHttpException::class);
-        $this->service->getByAlbum(99999);
+        $this->service($photos)->getByAlbum(99999);
     }
 
     // ==================== createInAlbum ====================
 
     public function testCreateInAlbumProcessesFileAndBuildsPhoto(): void
     {
-        $this->albumRepository->method('findById')->with(7)->willReturn($this->album(7));
+        $this->albumExists(7);
 
-        $file = $this->createMock(UploadedFile::class);
-        $this->imageStorage
-            ->expects($this->once())
+        $file = $this->createStub(UploadedFile::class);
+        $storage = $this->createMock(ImageStorageInterface::class);
+        $storage->expects($this->once())
             ->method('save')
             ->with($file, '7')
             ->willReturn('generated.webp');
 
-        $result = $this->service->createInAlbum(7, 'Sunset', $file);
+        $result = $this->service(storage: $storage)->createInAlbum(7, 'Sunset', $file);
 
         $this->assertInstanceOf(Photo::class, $result);
         $this->assertSame(7, $result->album_id);
@@ -92,23 +106,25 @@ class PhotoServiceTest extends AppTestCase
 
     public function testCreateInAlbumThrowsNotFoundWhenAlbumMissing(): void
     {
-        $this->albumRepository->method('findById')->with(99999)->willReturn(null);
-        $this->imageStorage->expects($this->never())->method('save');
+        $this->albumMissing();
+
+        $storage = $this->createMock(ImageStorageInterface::class);
+        $storage->expects($this->never())->method('save');
 
         $this->expectException(NotFoundHttpException::class);
-        $this->service->createInAlbum(99999, 'X', $this->createMock(UploadedFile::class));
+        $this->service(storage: $storage)->createInAlbum(99999, 'X', $this->createStub(UploadedFile::class));
     }
 
     public function testCreateInAlbumThrowsValidationExceptionWhenImageInvalid(): void
     {
-        $this->albumRepository->method('findById')->with(1)->willReturn($this->album(1));
-        $this->photoRepository->expects($this->never())->method('save');
-        $this->imageStorage
-            ->method('save')
-            ->willThrowException(new ImageProcessingException('bad image'));
+        $this->albumExists(1);
+        $this->storage->method('save')->willThrowException(new ImageProcessingException('bad image'));
+
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->expects($this->never())->method('save');
 
         $this->expectException(ValidationException::class);
-        $this->service->createInAlbum(1, 'Broken', $this->createMock(UploadedFile::class));
+        $this->service($photos)->createInAlbum(1, 'Broken', $this->createStub(UploadedFile::class));
     }
 
     /**
@@ -117,16 +133,17 @@ class PhotoServiceTest extends AppTestCase
      */
     public function testCreateInAlbumDeletesTheStoredFileWhenThePhotoRowCannotBeSaved(): void
     {
-        $this->albumRepository->method('findById')->with(1)->willReturn($this->album(1));
-        $this->imageStorage->method('save')->willReturn('stored.webp');
-        $this->photoRepository->method('save')->willThrowException(new \RuntimeException('db is down'));
+        $this->albumExists(1);
+        $this->photos->method('save')->willThrowException(new \RuntimeException('db is down'));
 
-        $this->imageStorage->expects($this->once())->method('delete')->with('1', 'stored.webp');
+        $storage = $this->createMock(ImageStorageInterface::class);
+        $storage->method('save')->willReturn('stored.webp');
+        $storage->expects($this->once())->method('delete')->with('1', 'stored.webp');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('db is down');
 
-        $this->service->createInAlbum(1, 'Doomed', $this->createMock(UploadedFile::class));
+        $this->service(storage: $storage)->createInAlbum(1, 'Doomed', $this->createStub(UploadedFile::class));
     }
 
     // ==================== delete ====================
@@ -139,21 +156,27 @@ class PhotoServiceTest extends AppTestCase
         $photo->file_name = 'p.webp';
         $photo->source = Photo::SOURCE_PHOTO;
 
-        $this->photoRepository->method('findById')->with(1)->willReturn($photo);
-        $this->photoRepository->expects($this->once())->method('delete')->with($photo)->willReturn(true);
-        $this->imageStorage->expects($this->once())->method('delete')->with('5', 'p.webp');
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->method('findById')->with(1)->willReturn($photo);
+        $photos->expects($this->once())->method('delete')->with($photo)->willReturn(true);
 
-        $this->service->delete(1);
+        $storage = $this->createMock(ImageStorageInterface::class);
+        $storage->expects($this->once())->method('delete')->with('5', 'p.webp');
+
+        $this->service($photos, $storage)->delete(1);
     }
 
     public function testDeleteThrowsNotFoundWhenPhotoMissing(): void
     {
-        $this->photoRepository->method('findById')->with(99999)->willReturn(null);
-        $this->photoRepository->expects($this->never())->method('delete');
-        $this->imageStorage->expects($this->never())->method('delete');
+        $photos = $this->createMock(PhotoRepository::class);
+        $photos->method('findById')->with(99999)->willReturn(null);
+        $photos->expects($this->never())->method('delete');
+
+        $storage = $this->createMock(ImageStorageInterface::class);
+        $storage->expects($this->never())->method('delete');
 
         $this->expectException(NotFoundHttpException::class);
-        $this->service->delete(99999);
+        $this->service($photos, $storage)->delete(99999);
     }
 
     private function album(int $id): Album

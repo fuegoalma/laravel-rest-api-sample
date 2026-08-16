@@ -17,16 +17,23 @@ class UserServiceTest extends AppTestCase
 {
     use InteractsWithTransactions;
 
-    private UserService $service;
     private UserRepository $repositoryMock;
-    private AlbumServiceInterface $albumServiceMock;
+
+    private AlbumServiceInterface $albumsStub;
 
     protected function setUp(): void
     {
         parent::setUp();
+
         $this->repositoryMock = $this->createMock(UserRepository::class);
-        $this->albumServiceMock = $this->createMock(AlbumServiceInterface::class);
-        $this->service = new UserService($this->repositoryMock, $this->albumServiceMock, $this->immediateTx());
+        // only the two delete tests care about album teardown; they pass their
+        // own mock to service()
+        $this->albumsStub = $this->createStub(AlbumServiceInterface::class);
+    }
+
+    private function service(?AlbumServiceInterface $albums = null): UserService
+    {
+        return new UserService($this->repositoryMock, $albums ?? $this->albumsStub, $this->immediateTx());
     }
 
     // ==================== findOrFail ====================
@@ -44,7 +51,7 @@ class UserServiceTest extends AppTestCase
             ->with(1)
             ->willReturn($user);
 
-        $result = $this->service->findOrFail(1);
+        $result = $this->service()->findOrFail(1);
 
         $this->assertEquals('John', $result->first_name);
         $this->assertEquals('Doe', $result->last_name);
@@ -59,7 +66,7 @@ class UserServiceTest extends AppTestCase
             ->willReturn(null);
 
         $this->expectException(NotFoundHttpException::class);
-        $this->service->findOrFail(99999);
+        $this->service()->findOrFail(99999);
     }
 
     // ==================== create ====================
@@ -71,7 +78,7 @@ class UserServiceTest extends AppTestCase
             ->method('save')
             ->willReturn(true);
 
-        $result = $this->service->create([
+        $result = $this->service()->create([
             'first_name' => 'New',
             'last_name' => 'User',
             'email' => 'unit.new@example.com',
@@ -90,7 +97,7 @@ class UserServiceTest extends AppTestCase
             ->willReturn(true);
 
         /** @var User $result */
-        $result = $this->service->create([
+        $result = $this->service()->create([
             'first_name' => 'New',
             'last_name' => 'User',
             'email' => 'unit.new@example.com',
@@ -109,7 +116,7 @@ class UserServiceTest extends AppTestCase
             ->willReturn(true);
 
         /** @var User $result */
-        $result = $this->service->create([
+        $result = $this->service()->create([
             'first_name' => 'New',
             'last_name' => 'User',
             'email' => 'unit.new@example.com',
@@ -135,10 +142,8 @@ class UserServiceTest extends AppTestCase
             ->willReturn($user);
 
         // album teardown (photos + files) is delegated to the album service
-        $this->albumServiceMock
-            ->expects($this->once())
-            ->method('deleteByUser')
-            ->with(1);
+        $albums = $this->createMock(AlbumServiceInterface::class);
+        $albums->expects($this->once())->method('deleteByUser')->with(1);
 
         $this->repositoryMock
             ->expects($this->once())
@@ -146,7 +151,7 @@ class UserServiceTest extends AppTestCase
             ->with($user)
             ->willReturn(true);
 
-        $this->service->delete(1);
+        $this->service($albums)->delete(1);
     }
 
     public function testDeleteThrowsNotFoundHttpExceptionWhenUserDoesNotExist(): void
@@ -161,7 +166,11 @@ class UserServiceTest extends AppTestCase
             ->expects($this->never())
             ->method('delete');
 
+        // a user that isn't there must not trigger any album teardown either
+        $albums = $this->createMock(AlbumServiceInterface::class);
+        $albums->expects($this->never())->method('deleteByUser');
+
         $this->expectException(NotFoundHttpException::class);
-        $this->service->delete(99999);
+        $this->service($albums)->delete(99999);
     }
 }

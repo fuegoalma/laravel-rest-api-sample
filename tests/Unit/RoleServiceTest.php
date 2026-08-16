@@ -28,7 +28,9 @@ class RoleServiceTest extends AppTestCase
     {
         parent::setUp();
         $this->rolesMock = $this->createMock(RoleRepository::class);
-        $this->accessMock = $this->createMock(AccessControlInterface::class);
+        // never verified, only asked — a stub, so PHPUnit isn't told this is an
+        // interaction test
+        $this->accessMock = $this->createStub(AccessControlInterface::class);
         $this->service = new RoleService($this->rolesMock, $this->accessMock, $this->immediateTx());
     }
 
@@ -184,7 +186,7 @@ class RoleServiceTest extends AppTestCase
         $granted = new Role();
         $granted->id = 5;
 
-        $this->accessMock->method('can')->with(Permission::ROLE_MANAGE)->willReturn(false);
+        $this->accessMock->method('can')->willReturn(false);
         $this->rolesMock->method('findByNames')->with(['admin'])->willReturn([$granted]);
         $this->rolesMock->method('findByUser')->with(3)->willReturn([]);
         $this->rolesMock->method('anyGrants')->willReturn(true);
@@ -236,7 +238,7 @@ class RoleServiceTest extends AppTestCase
 
     public function testAssertUserManageableThrowsForNonManagerOnManagedTarget(): void
     {
-        $this->accessMock->method('can')->with(Permission::ROLE_MANAGE)->willReturn(false);
+        $this->accessMock->method('can')->willReturn(false);
         $this->rolesMock->method('userHasPermission')->with(3, Permission::ROLE_MANAGE)->willReturn(true);
 
         $this->expectException(AccessDeniedHttpException::class);
@@ -246,6 +248,9 @@ class RoleServiceTest extends AppTestCase
     public function testAssertUserManageablePassesForManager(): void
     {
         $this->accessMock->method('can')->willReturn(true);
+
+        // holding role.manage short-circuits before the subject is looked up
+        $this->rolesMock->expects($this->never())->method('userHasPermission');
 
         $this->service->assertUserManageable(3);
 

@@ -36,6 +36,7 @@ class HealthServiceTest extends UnitTestCase
     public function testCheckIsUnhealthyWhenDatabaseQueryFails(): void
     {
         $this->dbMock
+            ->expects($this->once())
             ->method('select')
             ->willThrowException(new RuntimeException('connection refused'));
 

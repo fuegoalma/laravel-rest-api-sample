@@ -5,6 +5,8 @@ namespace Tests\Unit;
 use App\DTOs\TokenResponse;
 use App\Models\RefreshToken;
 use App\Models\User;
+use App\Contracts\Service\RefreshTokenServiceInterface;
+use App\Contracts\Service\UserServiceInterface;
 use App\Repositories\UserRepository;
 use App\Services\AuthService;
 use App\Services\JwtService;
@@ -18,25 +20,34 @@ use Tests\AppTestCase;
  */
 class AuthServiceTest extends AppTestCase
 {
-    private AuthService $service;
-    private UserRepository $repositoryMock;
-    private UserService $userServiceMock;
-    private RefreshTokenService $refreshTokensMock;
+    private UserRepository $usersStub;
+
+    private UserServiceInterface $userServiceStub;
+
+    private RefreshTokenServiceInterface $refreshTokensMock;
+
     private JwtService $jwt;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repositoryMock = $this->createMock(UserRepository::class);
-        $this->userServiceMock = $this->createMock(UserService::class);
-        $this->refreshTokensMock = $this->createMock(RefreshTokenService::class);
+
+        // Only the refresh-token collaborator is verified by every test; the
+        // other two are stubs unless a test passes its own mock to service().
+        $this->usersStub = $this->createStub(UserRepository::class);
+        $this->userServiceStub = $this->createStub(UserServiceInterface::class);
+        $this->refreshTokensMock = $this->createMock(RefreshTokenServiceInterface::class);
         $this->jwt = new JwtService(
             secret: 'unit-test-secret-that-is-long-enough-for-hs256',
             ttl: 60,
         );
-        $this->service = new AuthService(
-            $this->repositoryMock,
-            $this->userServiceMock,
+    }
+
+    private function service(?UserRepository $users = null, ?UserServiceInterface $userService = null): AuthService
+    {
+        return new AuthService(
+            $users ?? $this->usersStub,
+            $userService ?? $this->userServiceStub,
             $this->refreshTokensMock,
             $this->jwt,
         );
@@ -46,8 +57,8 @@ class AuthServiceTest extends AppTestCase
 
     public function testLoginReturnsTokenPairForValidCredentials(): void
     {
-        $this->repositoryMock
-            ->expects($this->once())
+        $users = $this->createMock(UserRepository::class);
+        $users->expects($this->once())
             ->method('findByEmail')
             ->with('john.doe@example.com')
             ->willReturn($this->makeUser());
@@ -59,7 +70,7 @@ class AuthServiceTest extends AppTestCase
             ->with(42, null)
             ->willReturn('raw-refresh-token');
 
-        $response = $this->service->login('john.doe@example.com', 'secret123');
+        $response = $this->service($users)->login('john.doe@example.com', 'secret123');
 
         $this->assertSame('Bearer', $response->token_type);
         $this->assertSame(60, $response->expires_in);
@@ -69,8 +80,8 @@ class AuthServiceTest extends AppTestCase
 
     public function testLoginThrowsUnauthorizedForUnknownEmail(): void
     {
-        $this->repositoryMock
-            ->expects($this->once())
+        $users = $this->createMock(UserRepository::class);
+        $users->expects($this->once())
             ->method('findByEmail')
             ->with('unknown@example.com')
             ->willReturn(null);
@@ -78,20 +89,20 @@ class AuthServiceTest extends AppTestCase
         $this->refreshTokensMock->expects($this->never())->method('issue');
 
         $this->expectException(AuthenticationException::class);
-        $this->service->login('unknown@example.com', 'secret123');
+        $this->service($users)->login('unknown@example.com', 'secret123');
     }
 
     public function testLoginThrowsUnauthorizedForWrongPassword(): void
     {
-        $this->repositoryMock
-            ->expects($this->once())
+        $users = $this->createMock(UserRepository::class);
+        $users->expects($this->once())
             ->method('findByEmail')
             ->willReturn($this->makeUser());
 
         $this->refreshTokensMock->expects($this->never())->method('issue');
 
         $this->expectException(AuthenticationException::class);
-        $this->service->login('john.doe@example.com', 'wrong-password');
+        $this->service($users)->login('john.doe@example.com', 'wrong-password');
     }
 
     // ==================== register ====================
@@ -105,8 +116,8 @@ class AuthServiceTest extends AppTestCase
             'password' => 'secret123',
         ];
 
-        $this->userServiceMock
-            ->expects($this->once())
+        $userService = $this->createMock(UserServiceInterface::class);
+        $userService->expects($this->once())
             ->method('create')
             ->with($data)
             ->willReturn($this->makeUser());
@@ -117,7 +128,7 @@ class AuthServiceTest extends AppTestCase
             ->with(42, null)
             ->willReturn('raw-refresh-token');
 
-        $response = $this->service->register($data);
+        $response = $this->service(userService: $userService)->register($data);
 
         $this->assertInstanceOf(TokenResponse::class, $response);
         $this->assertSame(42, $this->jwt->getUserId($response->access_token));
@@ -145,7 +156,7 @@ class AuthServiceTest extends AppTestCase
             ->with(42, 'family-abc')
             ->willReturn('new-refresh-token');
 
-        $response = $this->service->refresh('old-refresh-token');
+        $response = $this->service()->refresh('old-refresh-token');
 
         $this->assertInstanceOf(TokenResponse::class, $response);
         $this->assertSame(42, $this->jwt->getUserId($response->access_token));
@@ -162,7 +173,7 @@ class AuthServiceTest extends AppTestCase
         $this->refreshTokensMock->expects($this->never())->method('issue');
 
         $this->expectException(AuthenticationException::class);
-        $this->service->refresh('bad-token');
+        $this->service()->refresh('bad-token');
     }
 
     // ==================== logout ====================
@@ -174,7 +185,7 @@ class AuthServiceTest extends AppTestCase
             ->method('revokeSession')
             ->with('a-refresh-token');
 
-        $this->service->logout('a-refresh-token');
+        $this->service()->logout('a-refresh-token');
     }
 
     public function testLogoutAllRevokesEverySession(): void
@@ -184,7 +195,7 @@ class AuthServiceTest extends AppTestCase
             ->method('revokeAllSessions')
             ->with('a-refresh-token');
 
-        $this->service->logoutAll('a-refresh-token');
+        $this->service()->logoutAll('a-refresh-token');
     }
 
     private function makeUser(): User

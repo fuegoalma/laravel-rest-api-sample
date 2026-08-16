@@ -42,14 +42,14 @@ class RefreshTokenServiceTest extends AppTestCase
 
     public function testIssueStartsANewFamilyEachTime(): void
     {
-        $first = $this->captureAdded();
-        $this->service->issue(42);
-        $firstFamily = $first->family_id;
+        $captured = $this->captureAdded(times: 2);
 
-        $second = $this->captureAdded();
+        $this->service->issue(42);
+        $firstFamily = $captured->family_id;
+
         $this->service->issue(42);
 
-        $this->assertNotSame($firstFamily, $second->family_id);
+        $this->assertNotSame($firstFamily, $captured->family_id);
     }
 
     public function testIssueKeepsTheGivenFamilyOnRotation(): void
@@ -171,10 +171,15 @@ class RefreshTokenServiceTest extends AppTestCase
      * Captures the RefreshToken passed to the repository's add() so the test
      * can assert on what would have been persisted.
      */
-    private function captureAdded(): RefreshToken
+    /**
+     * Returns an object that mirrors whatever was last handed to add(), and
+     * pins how many rows the call under test is allowed to persist.
+     */
+    private function captureAdded(int $times = 1): RefreshToken
     {
         $captured = new RefreshToken();
         $this->repositoryMock
+            ->expects($this->exactly($times))
             ->method('add')
             ->willReturnCallback(function (RefreshToken $token) use ($captured): void {
                 $captured->setRawAttributes($token->getAttributes());
