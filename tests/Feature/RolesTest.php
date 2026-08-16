@@ -32,6 +32,22 @@ class RolesTest extends TestCase
         $this->assertArrayNotHasKey('permissions', $response->json('data.items.0'));
     }
 
+    public function testIndexCanBeSortedByAWhitelistedAttribute(): void
+    {
+        $this->actingAsUserWithRole('admin');
+
+        $names = $this->getJson('/roles?sort=-name')->assertStatus(200)->json('data.items.*.name');
+
+        $this->assertSame(['super_admin', 'moderator', 'admin'], $names);
+    }
+
+    public function testIndexRejectsSortingByAnAttributeOutsideTheWhitelist(): void
+    {
+        $this->actingAsUserWithRole('admin');
+
+        $this->getJson('/roles?sort=is_system')->assertStatus(422);
+    }
+
     public function testIndexForbiddenForBaseUser(): void
     {
         $this->actingAsUserWithRole(null);

@@ -53,6 +53,16 @@ class RolesController extends ApiController
         return $this->resource($this->service->update($id, $request->validated()));
     }
 
+    /**
+     * Required by ApiController, but never consulted: the base class reads it
+     * only from requireCollectionAccess()/requireMemberAccess(), and this
+     * controller overrides both — role permissions (role.index / role.view /
+     * role.manage / role.assign) don't follow the `<resource>.<action>[.any]`
+     * naming the base builds from this prefix. Unreachable by construction,
+     * not merely untested.
+     *
+     * @codeCoverageIgnore
+     */
     protected function accessResource(): string
     {
         return 'role';
