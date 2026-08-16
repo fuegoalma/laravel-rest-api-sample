@@ -10,7 +10,8 @@ use App\Contracts\Service\AlbumServiceInterface;
 use App\Contracts\Service\ApiServiceInterface;
 use App\Contracts\Service\AuthServiceInterface;
 use App\Contracts\Service\HealthServiceInterface;
-use App\Contracts\Service\ImageProcessorInterface;
+use App\Contracts\Service\ImageEncoderInterface;
+use App\Contracts\Service\ImageStorageInterface;
 use App\Contracts\Service\JwtServiceInterface;
 use App\Contracts\Service\PermissionServiceInterface;
 use App\Contracts\Service\PhotoServiceInterface;
@@ -31,7 +32,8 @@ use App\Services\AlbumService;
 use App\Services\AuthService;
 use App\Services\DbTransactionRunner;
 use App\Services\HealthService;
-use App\Services\ImageProcessor;
+use App\Services\ImagickWebpEncoder;
+use App\Services\ImageStorage;
 use App\Services\JwtService;
 use App\Services\PermissionService;
 use App\Services\PhotoService;
@@ -93,10 +95,26 @@ class AppServiceProvider extends ServiceProvider
             static fn (): FilesystemOperator => new Filesystem(new LocalFilesystemAdapter(self::photoUploadRoot()))
         );
 
-        $this->app->singleton(ImageProcessor::class);
+        // Upload encoding and upload storage are separate seams: what the bytes
+        // look like versus where they end up. The bounding box and quality are
+        // a published API contract (resources/openapi/openapi.yaml), so they
+        // come from config/params.php and the encoder declares no defaults of
+        // its own — dead wiring must not quietly re-introduce magic numbers.
+        // ImagickWebpEncoderTest pins that the resolved encoder really carries
+        // the configured values, which is what catches that wiring going dead.
         $this->app->singleton(
-            ImageProcessorInterface::class,
-            static fn ($app): ImageProcessorInterface => $app->make(ImageProcessor::class)
+            ImageEncoderInterface::class,
+            static fn (): ImageEncoderInterface => new ImagickWebpEncoder(
+                maxWidth: (int) config('params.photo_max_width'),
+                maxHeight: (int) config('params.photo_max_height'),
+                quality: (int) config('params.photo_quality'),
+            )
+        );
+
+        $this->app->singleton(ImageStorage::class);
+        $this->app->singleton(
+            ImageStorageInterface::class,
+            static fn ($app): ImageStorageInterface => $app->make(ImageStorage::class)
         );
 
         // permission checks for the current user; concrete repositories autowire

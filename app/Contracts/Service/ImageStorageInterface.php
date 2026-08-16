@@ -5,11 +5,11 @@ namespace App\Contracts\Service;
 use App\Exceptions\ImageProcessingException;
 use Illuminate\Http\UploadedFile;
 
-interface ImageProcessorInterface
+interface ImageStorageInterface
 {
     /**
-     * Converts the uploaded image to a resized WebP file stored under
-     * <subDir> and returns the generated file name.
+     * Encodes the uploaded image through the configured encoder, stores it
+     * under <subDir> and returns the generated file name.
      *
      * @throws ImageProcessingException when the file is not a decodable image or cannot be written
      */

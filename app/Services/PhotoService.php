@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\Repository\ApiRepositoryInterface;
-use App\Contracts\Service\ImageProcessorInterface;
+use App\Contracts\Service\ImageStorageInterface;
 use App\Contracts\Service\PhotoServiceInterface;
 use App\DTOs\SearchCriteria;
 use App\Exceptions\ImageProcessingException;
@@ -20,7 +20,7 @@ readonly class PhotoService extends BaseCrudService implements PhotoServiceInter
     public function __construct(
         ApiRepositoryInterface $repository,
         private AlbumRepository $albumRepository,
-        private ImageProcessorInterface $imageProcessor,
+        private ImageStorageInterface $imageStorage,
     ) {
         parent::__construct($repository);
     }
@@ -66,7 +66,7 @@ readonly class PhotoService extends BaseCrudService implements PhotoServiceInter
         $this->findAlbumOrFail($albumId);
 
         try {
-            $fileName = $this->imageProcessor->save($file, (string) $albumId);
+            $fileName = $this->imageStorage->save($file, (string) $albumId);
         } catch (ImageProcessingException $e) {
             throw ValidationException::withMessages(['file' => [$e->getMessage()]]);
         }
@@ -82,7 +82,7 @@ readonly class PhotoService extends BaseCrudService implements PhotoServiceInter
             $this->repository->save($photo);
         } catch (\Throwable $e) {
             // don't leave an orphan file when the record can't be persisted
-            $this->imageProcessor->delete((string) $albumId, $fileName);
+            $this->imageStorage->delete((string) $albumId, $fileName);
             throw $e;
         }
 
@@ -100,6 +100,6 @@ readonly class PhotoService extends BaseCrudService implements PhotoServiceInter
         $photo = $this->findOrFail($id);
 
         $this->repository->delete($photo);
-        $this->imageProcessor->delete((string) $photo->album_id, $photo->file_name);
+        $this->imageStorage->delete((string) $photo->album_id, $photo->file_name);
     }
 }
