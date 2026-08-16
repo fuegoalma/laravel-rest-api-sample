@@ -2,19 +2,19 @@
 
 namespace App\Services;
 
+use App\Contracts\Repository\AlbumRepositoryInterface;
+use App\Contracts\Repository\PhotoRepositoryInterface;
+use App\Contracts\Repository\UserRepositoryInterface;
 use App\Models\Photo;
 use App\Models\User;
-use App\Repositories\AlbumRepository;
-use App\Repositories\PhotoRepository;
-use App\Repositories\UserRepository;
 use Illuminate\Support\Str;
 
 readonly class SeederService
 {
     public function __construct(
-        private UserRepository $userRepository,
-        private AlbumRepository $albumRepository,
-        private PhotoRepository $photoRepository,
+        private UserRepositoryInterface $userRepository,
+        private AlbumRepositoryInterface $albumRepository,
+        private PhotoRepositoryInterface $photoRepository,
     ) {
     }
 

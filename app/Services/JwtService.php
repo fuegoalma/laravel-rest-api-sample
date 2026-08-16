@@ -22,9 +22,15 @@ class JwtService implements JwtServiceInterface
     /** firebase/php-jwt rejects shorter HS256 keys as insecure */
     private const int MIN_SECRET_LENGTH = 32;
 
+    /**
+     * Both parameters come from config/jwt.php and deliberately carry no
+     * defaults: a binding that stops supplying one must fail loudly instead of
+     * quietly restoring a magic number (the rule ImagickWebpEncoder's bounding
+     * box follows for the same reason).
+     */
     public function __construct(
-        public readonly string $secret = '',
-        public readonly int $ttl = 3600,
+        public readonly string $secret,
+        public readonly int $ttl,
     ) {
         if (strlen($this->secret) < self::MIN_SECRET_LENGTH) {
             throw new InvalidArgumentException(sprintf(

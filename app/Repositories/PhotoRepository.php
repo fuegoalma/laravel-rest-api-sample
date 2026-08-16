@@ -2,12 +2,13 @@
 
 namespace App\Repositories;
 
+use App\Contracts\Repository\PhotoRepositoryInterface;
 use App\Models\Photo;
 
 /**
  * @extends BaseRepository<Photo>
  */
-class PhotoRepository extends BaseRepository
+class PhotoRepository extends BaseRepository implements PhotoRepositoryInterface
 {
     protected function modelClass(): string
     {
@@ -17,11 +18,6 @@ class PhotoRepository extends BaseRepository
     protected function viewRelations(): array
     {
         return ['album'];
-    }
-
-    public function batchInsert(array $rows): void
-    {
-        $this->batchInsertRows($rows);
     }
 
     /**

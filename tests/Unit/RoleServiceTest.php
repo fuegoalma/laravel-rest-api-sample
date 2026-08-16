@@ -5,7 +5,7 @@ namespace Tests\Unit;
 use App\Contracts\Service\AccessControlInterface;
 use App\Models\Permission;
 use App\Models\Role;
-use App\Repositories\RoleRepository;
+use App\Contracts\Repository\RoleRepositoryInterface;
 use App\Services\RoleService;
 use Tests\AppTestCase;
 use Illuminate\Validation\ValidationException;
@@ -21,13 +21,13 @@ class RoleServiceTest extends AppTestCase
     use InteractsWithTransactions;
 
     private RoleService $service;
-    private RoleRepository $rolesMock;
+    private RoleRepositoryInterface $rolesMock;
     private AccessControlInterface $accessMock;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->rolesMock = $this->createMock(RoleRepository::class);
+        $this->rolesMock = $this->createMock(RoleRepositoryInterface::class);
         // never verified, only asked — a stub, so PHPUnit isn't told this is an
         // interaction test
         $this->accessMock = $this->createStub(AccessControlInterface::class);

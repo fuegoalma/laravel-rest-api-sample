@@ -149,9 +149,13 @@ abstract class BaseRepository implements ApiRepositoryInterface
     }
 
     /**
+     * Inserts many rows in one statement, bypassing Eloquent's per-model save
+     * (the seeder's bulk path). Public on the base rather than re-declared as
+     * a one-line wrapper on every repository that needs it.
+     *
      * @param array<int, array<string, mixed>> $rows
      */
-    protected function batchInsertRows(array $rows): void
+    public function batchInsert(array $rows): void
     {
         if ($rows === []) {
             return;

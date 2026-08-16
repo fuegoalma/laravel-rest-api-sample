@@ -58,15 +58,15 @@ class JwtServiceTest extends UnitTestCase
         $this->assertNull($this->jwt->decode($foreign));
     }
 
-    public function testConstructorThrowsWithoutSecret(): void
+    public function testConstructorThrowsWithEmptySecret(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new JwtService();
+        new JwtService(secret: '', ttl: 60);
     }
 
     public function testConstructorThrowsWithTooShortSecret(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        new JwtService(secret: 'too-short');
+        new JwtService(secret: 'too-short', ttl: 60);
     }
 }

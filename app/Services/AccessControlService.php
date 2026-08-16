@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Contracts\OwnableInterface;
 use App\Contracts\Repository\PermissionRepositoryInterface;
+use App\Contracts\Repository\RoleRepositoryInterface;
 use App\Contracts\Service\AccessControlInterface;
-use App\Repositories\RoleRepository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -47,7 +47,7 @@ class AccessControlService implements AccessControlInterface
 
     public function __construct(
         private readonly PermissionRepositoryInterface $permissionRepository,
-        private readonly RoleRepository $roleRepository,
+        private readonly RoleRepositoryInterface $roleRepository,
     ) {
     }
 

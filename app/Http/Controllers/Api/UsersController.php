@@ -31,18 +31,14 @@ class UsersController extends ApiController
 
     public function index(UserSearchRequest $request): JsonResponse
     {
-        $this->requireCollectionAccess('index');
-
-        return $this->paginatedResponse($this->service->getAll($request->criteria()));
+        return $this->indexResponse($request->criteria());
     }
 
     public function store(UserCreateRequest $request): JsonResponse
     {
         $this->requireCollectionAccess('create');
 
-        $user = $this->service->create($request->validated());
-
-        return response()->json($this->resource($user), 201);
+        return $this->createdResponse($this->service->create($request->validated()));
     }
 
     /**
@@ -99,10 +95,7 @@ class UsersController extends ApiController
         // an admin must never take over a role manager's account
         $this->roleService->assertUserManageable($id);
 
-        $user = $this->service->findOrFail($id);
-        $this->requireMemberAccess('update', $user);
-
-        return $this->resource($this->service->update($id, $request->validated()));
+        return $this->updateResponse($id, $request->validated());
     }
 
     public function destroy(int $id): JsonResponse

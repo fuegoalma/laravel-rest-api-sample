@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Contracts\Service\AccessControlInterface;
 use App\Contracts\Service\ApiServiceInterface;
 use App\DTOs\PaginationMeta;
+use App\DTOs\SearchCriteria;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -16,9 +17,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * permission gating and the {items, pagination} list shape. Concrete
  * controllers set `$service`/`$access` via constructor injection, implement
  * {@see accessResource()} and {@see resource()}, and declare their own
- * index()/store()/update() (each needs its own FormRequest type-hinted for
- * Laravel's automatic validation, so those three can't be generalized here
- * the way Yii's base controller could).
+ * index()/store()/update().
+ *
+ * Those three *methods* can't be inherited — each needs its own FormRequest
+ * type-hinted for Laravel's automatic validation — but their *bodies* are the
+ * same everywhere, so they live here as {@see indexResponse()},
+ * {@see createdResponse()} and {@see updateResponse()} and each controller's
+ * action is a one-line delegation carrying only its own request type.
  */
 abstract class ApiController extends Controller
 {
@@ -34,6 +39,39 @@ abstract class ApiController extends Controller
         $this->requireMemberAccess('view', $model);
 
         return $this->resource($model);
+    }
+
+    /**
+     * The shared index-action body: gate the collection, then page the result.
+     */
+    protected function indexResponse(SearchCriteria $criteria): JsonResponse
+    {
+        $this->requireCollectionAccess('index');
+
+        return $this->paginatedResponse($this->service->getAll($criteria));
+    }
+
+    /**
+     * The shared 201 response for a freshly created resource. Deliberately
+     * carries no permission gate: whether creating is allowed differs per
+     * resource (an album is a base ability of every authenticated user, a user
+     * or a role needs `.create`), so each controller states its own gate
+     * instead of having it hidden in here.
+     */
+    protected function createdResponse(Model $model): JsonResponse
+    {
+        return response()->json($this->resource($model), 201);
+    }
+
+    /**
+     * The shared update-action body: load, gate the member action, persist.
+     */
+    protected function updateResponse(int $id, array $data): JsonResource
+    {
+        $model = $this->service->findOrFail($id);
+        $this->requireMemberAccess('update', $model);
+
+        return $this->resource($this->service->update($id, $data));
     }
 
     public function destroy(int $id): JsonResponse

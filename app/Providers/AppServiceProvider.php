@@ -2,9 +2,12 @@
 
 namespace App\Providers;
 
-use App\Contracts\Repository\ApiRepositoryInterface;
+use App\Contracts\Repository\AlbumRepositoryInterface;
 use App\Contracts\Repository\PermissionRepositoryInterface;
+use App\Contracts\Repository\PhotoRepositoryInterface;
 use App\Contracts\Repository\RefreshTokenRepositoryInterface;
+use App\Contracts\Repository\RoleRepositoryInterface;
+use App\Contracts\Repository\UserRepositoryInterface;
 use App\Contracts\Service\AccessControlInterface;
 use App\Contracts\Service\AlbumServiceInterface;
 use App\Contracts\Service\ApiServiceInterface;
@@ -26,6 +29,7 @@ use App\Repositories\AlbumRepository;
 use App\Repositories\PermissionRepository;
 use App\Repositories\PhotoRepository;
 use App\Repositories\RefreshTokenRepository;
+use App\Repositories\RoleRepository;
 use App\Repositories\UserRepository;
 use App\Services\AccessControlService;
 use App\Services\AlbumService;
@@ -126,22 +130,23 @@ class AppServiceProvider extends ServiceProvider
         // resolves the default connection automatically
         $this->app->bind(ConnectionInterface::class, static fn () => DB::connection());
 
+        // Each resource repository has its own contract (the generic CRUD shape
+        // plus only what its consumers actually call), so services depend on an
+        // interface and resolve without any contextual wiring — a service that
+        // needs album-specific bulk methods simply asks for
+        // AlbumRepositoryInterface instead of narrowing ApiRepositoryInterface
+        // back down with a cast.
+        $this->app->bind(AlbumRepositoryInterface::class, AlbumRepository::class);
+        $this->app->bind(PhotoRepositoryInterface::class, PhotoRepository::class);
+        $this->app->bind(UserRepositoryInterface::class, UserRepository::class);
+        $this->app->bind(RoleRepositoryInterface::class, RoleRepository::class);
+
         $this->app->bind(AlbumServiceInterface::class, AlbumService::class);
         $this->app->bind(PhotoServiceInterface::class, PhotoService::class);
         $this->app->bind(RoleServiceInterface::class, RoleService::class);
         $this->app->bind(AuthServiceInterface::class, AuthService::class);
         $this->app->bind(HealthServiceInterface::class, HealthService::class);
         $this->app->bind(PermissionServiceInterface::class, PermissionService::class);
-
-        // ApiRepositoryInterface is too generic for a single default binding
-        // — each concrete service is wired to its matching repository
-        // explicitly (mirrors Yii2's config/di.php positional wiring, but
-        // resolved by type here). RoleService is excluded: its constructor
-        // type-hints the concrete RoleRepository directly, so no contextual
-        // binding is needed there.
-        $this->app->when(AlbumService::class)->needs(ApiRepositoryInterface::class)->give(AlbumRepository::class);
-        $this->app->when(PhotoService::class)->needs(ApiRepositoryInterface::class)->give(PhotoRepository::class);
-        $this->app->when(UserService::class)->needs(ApiRepositoryInterface::class)->give(UserRepository::class);
 
         // UsersController/RolesController type-hint the generic
         // ApiServiceInterface (their base class's constructor parameter, like

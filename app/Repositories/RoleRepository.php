@@ -2,6 +2,7 @@
 
 namespace App\Repositories;
 
+use App\Contracts\Repository\RoleRepositoryInterface;
 use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Database\Query\Builder;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * @extends BaseRepository<Role>
  */
-class RoleRepository extends BaseRepository
+class RoleRepository extends BaseRepository implements RoleRepositoryInterface
 {
     protected function modelClass(): string
     {

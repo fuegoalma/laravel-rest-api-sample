@@ -2,6 +2,7 @@
 
 namespace App\DTOs;
 
+use App\Http\Resources\PhotoResource;
 use App\Models\Album;
 
 readonly class AlbumViewResponse
@@ -39,14 +40,9 @@ readonly class AlbumViewResponse
             'last_name' => $this->last_name,
             'is_deleted' => $this->is_deleted,
             'delete_reason' => $this->delete_reason,
-            'photos' => array_map(
-                fn ($photo) => [
-                    'id' => $photo->id,
-                    'title' => $photo->title,
-                    'url' => $photo->getUrl(),
-                ],
-                $this->photos
-            ),
+            // The photo shape belongs to PhotoResource — building it a second
+            // time here would leave two definitions to keep in sync.
+            'photos' => PhotoResource::collection($this->photos)->resolve(),
         ];
     }
 }

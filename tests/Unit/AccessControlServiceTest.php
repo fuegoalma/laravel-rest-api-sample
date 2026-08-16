@@ -5,8 +5,8 @@ namespace Tests\Unit;
 use App\Models\Album;
 use App\Models\Photo;
 use App\Models\User;
-use App\Repositories\PermissionRepository;
-use App\Repositories\RoleRepository;
+use App\Contracts\Repository\PermissionRepositoryInterface;
+use App\Contracts\Repository\RoleRepositoryInterface;
 use App\Services\AccessControlService;
 use Tests\AppTestCase;
 use Illuminate\Support\Facades\Auth;
@@ -18,16 +18,16 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 class AccessControlServiceTest extends AppTestCase
 {
     private AccessControlService $service;
-    private PermissionRepository $permissionsMock;
-    private RoleRepository $rolesMock;
+    private PermissionRepositoryInterface $permissionsMock;
+    private RoleRepositoryInterface $rolesMock;
 
     protected function setUp(): void
     {
         parent::setUp();
         // stubs, not mocks: every test here asserts on the service's answer,
         // never on how it queried the repositories
-        $this->permissionsMock = $this->createStub(PermissionRepository::class);
-        $this->rolesMock = $this->createStub(RoleRepository::class);
+        $this->permissionsMock = $this->createStub(PermissionRepositoryInterface::class);
+        $this->rolesMock = $this->createStub(RoleRepositoryInterface::class);
         $this->service = new AccessControlService($this->permissionsMock, $this->rolesMock);
     }
 

@@ -22,9 +22,14 @@ readonly class RefreshTokenService implements RefreshTokenServiceInterface
 {
     private const int TOKEN_LENGTH = 64;
 
+    /**
+     * $ttl comes from config/jwt.php (JWT_REFRESH_TTL) via a contextual
+     * binding and carries no default on purpose — dead wiring must fail loudly
+     * rather than silently fall back to a hard-coded 30 days.
+     */
     public function __construct(
         private RefreshTokenRepositoryInterface $repository,
-        private int $ttl = 2592000, // 30 days
+        private int $ttl,
     ) {
     }
 

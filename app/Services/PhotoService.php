@@ -2,14 +2,14 @@
 
 namespace App\Services;
 
-use App\Contracts\Repository\ApiRepositoryInterface;
+use App\Contracts\Repository\AlbumRepositoryInterface;
+use App\Contracts\Repository\PhotoRepositoryInterface;
 use App\Contracts\Service\ImageStorageInterface;
 use App\Contracts\Service\PhotoServiceInterface;
 use App\DTOs\SearchCriteria;
 use App\Exceptions\ImageProcessingException;
 use App\Models\Album;
 use App\Models\Photo;
-use App\Repositories\AlbumRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
@@ -18,8 +18,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 readonly class PhotoService extends BaseCrudService implements PhotoServiceInterface
 {
     public function __construct(
-        ApiRepositoryInterface $repository,
-        private AlbumRepository $albumRepository,
+        PhotoRepositoryInterface $repository,
+        private AlbumRepositoryInterface $albumRepository,
         private ImageStorageInterface $imageStorage,
     ) {
         parent::__construct($repository);

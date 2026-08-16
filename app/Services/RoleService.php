@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use App\Contracts\Repository\RoleRepositoryInterface;
 use App\Contracts\Service\AccessControlInterface;
 use App\Contracts\Service\RoleServiceInterface;
 use App\Contracts\Service\TransactionRunnerInterface;
 use App\Models\Permission;
 use App\Models\Role;
-use App\Repositories\RoleRepository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -30,7 +30,7 @@ readonly class RoleService extends BaseCrudService implements RoleServiceInterfa
     private const array PRIVILEGED_PERMISSIONS = [Permission::ROLE_MANAGE, Permission::ROLE_ASSIGN];
 
     public function __construct(
-        private RoleRepository $roles,
+        private RoleRepositoryInterface $roles,
         private AccessControlInterface $access,
         private TransactionRunnerInterface $tx,
     ) {

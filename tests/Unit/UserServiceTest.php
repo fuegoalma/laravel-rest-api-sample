@@ -4,7 +4,7 @@ namespace Tests\Unit;
 
 use App\Contracts\Service\AlbumServiceInterface;
 use App\Models\User;
-use App\Repositories\UserRepository;
+use App\Contracts\Repository\UserRepositoryInterface;
 use App\Services\UserService;
 use Tests\AppTestCase;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -17,7 +17,7 @@ class UserServiceTest extends AppTestCase
 {
     use InteractsWithTransactions;
 
-    private UserRepository $repositoryMock;
+    private UserRepositoryInterface $repositoryMock;
 
     private AlbumServiceInterface $albumsStub;
 
@@ -25,7 +25,7 @@ class UserServiceTest extends AppTestCase
     {
         parent::setUp();
 
-        $this->repositoryMock = $this->createMock(UserRepository::class);
+        $this->repositoryMock = $this->createMock(UserRepositoryInterface::class);
         // only the two delete tests care about album teardown; they pass their
         // own mock to service()
         $this->albumsStub = $this->createStub(AlbumServiceInterface::class);

@@ -35,14 +35,12 @@ class AlbumsController extends ApiController
      */
     public function index(AlbumSearchRequest $request): JsonResponse
     {
-        $this->requireCollectionAccess('index');
-
         $criteria = $request->criteria();
         if (!$request->isDeletedRequested()) {
             $criteria = $criteria->withScope(['is_deleted' => 0]);
         }
 
-        return $this->paginatedResponse($this->albumService->getAll($criteria));
+        return $this->indexResponse($criteria);
     }
 
     /**
@@ -70,17 +68,14 @@ class AlbumsController extends ApiController
      */
     public function store(AlbumCreateRequest $request): JsonResponse
     {
-        $album = $this->albumService->create([...$request->validated(), 'user_id' => Auth::id()]);
-
-        return response()->json($this->resource($album), 201);
+        return $this->createdResponse(
+            $this->albumService->create([...$request->validated(), 'user_id' => Auth::id()])
+        );
     }
 
     public function update(int $id, AlbumUpdateRequest $request): JsonResource
     {
-        $album = $this->albumService->findOrFail($id);
-        $this->requireMemberAccess('update', $album);
-
-        return $this->resource($this->albumService->update($id, $request->validated()));
+        return $this->updateResponse($id, $request->validated());
     }
 
     /**

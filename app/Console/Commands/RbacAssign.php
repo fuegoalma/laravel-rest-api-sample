@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Repositories\RoleRepository;
-use App\Repositories\UserRepository;
+use App\Contracts\Repository\RoleRepositoryInterface;
+use App\Contracts\Repository\UserRepositoryInterface;
 use Illuminate\Console\Command;
 
 /**
@@ -17,7 +17,7 @@ class RbacAssign extends Command
 
     protected $description = "Assign a role to a user by email (idempotent)";
 
-    public function handle(UserRepository $users, RoleRepository $roles): int
+    public function handle(UserRepositoryInterface $users, RoleRepositoryInterface $roles): int
     {
         $role = $this->argument('role');
         $email = $this->argument('email');

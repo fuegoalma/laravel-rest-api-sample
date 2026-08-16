@@ -4,8 +4,8 @@ namespace Tests\Unit;
 
 use App\Jobs\DeleteAlbumDirectoryJob;
 use App\Models\Album;
-use App\Repositories\AlbumRepository;
-use App\Repositories\PhotoRepository;
+use App\Contracts\Repository\AlbumRepositoryInterface;
+use App\Contracts\Repository\PhotoRepositoryInterface;
 use App\Services\AlbumService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Queue;
@@ -25,21 +25,21 @@ use Tests\AppTestCase;
  */
 class AlbumServiceTest extends AppTestCase
 {
-    private AlbumRepository $albums;
+    private AlbumRepositoryInterface $albums;
 
-    private PhotoRepository $photos;
+    private PhotoRepositoryInterface $photos;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->albums = $this->createStub(AlbumRepository::class);
-        $this->photos = $this->createStub(PhotoRepository::class);
+        $this->albums = $this->createStub(AlbumRepositoryInterface::class);
+        $this->photos = $this->createStub(PhotoRepositoryInterface::class);
 
         Queue::fake();
     }
 
-    private function service(?AlbumRepository $albums = null, ?PhotoRepository $photos = null): AlbumService
+    private function service(?AlbumRepositoryInterface $albums = null, ?PhotoRepositoryInterface $photos = null): AlbumService
     {
         return new AlbumService($albums ?? $this->albums, $photos ?? $this->photos);
     }
@@ -89,12 +89,12 @@ class AlbumServiceTest extends AppTestCase
 
     public function testDeleteRemovesPhotosAlbumAndUploads(): void
     {
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->method('findById')->with(1)->willReturn($this->album(1));
         $albums->expects($this->once())->method('deleteByIds')->with([1]);
 
         // photos are batch-deleted before the album, not left to the FK cascade
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->expects($this->once())->method('deleteByAlbumIds')->with([1]);
 
         $this->service($albums, $photos)->delete(1);
@@ -106,11 +106,11 @@ class AlbumServiceTest extends AppTestCase
     public function testDeleteByUserWipesEveryOwnedAlbumPhotosAndFiles(): void
     {
         // soft-deleted albums are included — findIdsByUser returns them all
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->method('findIdsByUser')->with(7)->willReturn([10, 20]);
         $albums->expects($this->once())->method('deleteByIds')->with([10, 20]);
 
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->expects($this->once())->method('deleteByAlbumIds')->with([10, 20]);
 
         $this->service($albums, $photos)->deleteByUser(7);
@@ -123,11 +123,11 @@ class AlbumServiceTest extends AppTestCase
      */
     public function testDeleteByUserWithNoAlbumsIsNoOp(): void
     {
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->method('findIdsByUser')->with(7)->willReturn([]);
         $albums->expects($this->never())->method('deleteByIds');
 
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->expects($this->never())->method('deleteByAlbumIds');
 
         $this->service($albums, $photos)->deleteByUser(7);
@@ -137,7 +137,7 @@ class AlbumServiceTest extends AppTestCase
 
     public function testDeleteThrowsNotFoundHttpExceptionWhenAlbumDoesNotExist(): void
     {
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->method('findById')->with(99999)->willReturn(null);
         $albums->expects($this->never())->method('deleteByIds');
 
@@ -151,7 +151,7 @@ class AlbumServiceTest extends AppTestCase
     {
         $album = $this->album(1);
 
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->method('findById')->with(1)->willReturn($album);
         $albums->expects($this->once())->method('save')->with($album)->willReturn(true);
 
@@ -165,7 +165,7 @@ class AlbumServiceTest extends AppTestCase
     {
         $album = $this->album(1, true, 'original');
 
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->method('findById')->with(1)->willReturn($album);
         $albums->expects($this->never())->method('save');
 
@@ -178,7 +178,7 @@ class AlbumServiceTest extends AppTestCase
     {
         $album = $this->album(1, true, 'mistake');
 
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->method('findById')->with(1)->willReturn($album);
         $albums->expects($this->once())->method('save')->with($album)->willReturn(true);
 
@@ -193,7 +193,7 @@ class AlbumServiceTest extends AppTestCase
 
     public function testGetByUserScopesToOwnerAndAliveAlbums(): void
     {
-        $albums = $this->createMock(AlbumRepository::class);
+        $albums = $this->createMock(AlbumRepositoryInterface::class);
         $albums->expects($this->once())
             ->method('getAllDP')
             ->with($this->callback(

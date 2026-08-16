@@ -2,12 +2,12 @@
 
 namespace Tests\Unit;
 
+use App\Contracts\Repository\RefreshTokenRepositoryInterface;
 use App\Models\RefreshToken;
-use App\Repositories\RefreshTokenRepository;
 use App\Services\RefreshTokenService;
 use Illuminate\Auth\AuthenticationException;
-use Tests\AppTestCase;
 use Illuminate\Support\Carbon;
+use Tests\AppTestCase;
 
 /**
  * On AppTestCase, not UnitTestCase: the RefreshToken model's boot path resolves the config binding; running this on UnitTestCase fails with 'Target class [config] does not exist'.
@@ -15,12 +15,12 @@ use Illuminate\Support\Carbon;
 class RefreshTokenServiceTest extends AppTestCase
 {
     private RefreshTokenService $service;
-    private RefreshTokenRepository $repositoryMock;
+    private RefreshTokenRepositoryInterface $repositoryMock;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repositoryMock = $this->createMock(RefreshTokenRepository::class);
+        $this->repositoryMock = $this->createMock(RefreshTokenRepositoryInterface::class);
         $this->service = new RefreshTokenService($this->repositoryMock, 600);
     }
 

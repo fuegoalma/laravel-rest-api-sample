@@ -31,22 +31,18 @@ class PhotosController extends ApiController
      */
     public function index(int $albumId, PhotoSearchRequest $request): JsonResponse
     {
-        $album = $this->photoService->findAlbumOrFail($albumId);
-        $this->requireVisibleAlbum($album);
-        $this->access->requireOn('photo.view', $album);
+        $this->requireAlbumAccess($albumId, 'photo.view');
 
         return $this->paginatedResponse($this->photoService->getByAlbum($albumId, $request->criteria()));
     }
 
     public function store(int $albumId, PhotoCreateRequest $request): JsonResponse
     {
-        $album = $this->photoService->findAlbumOrFail($albumId);
-        $this->requireVisibleAlbum($album);
-        $this->access->requireOn('photo.create', $album);
+        $this->requireAlbumAccess($albumId, 'photo.create');
 
-        $photo = $this->photoService->createInAlbum($albumId, (string) $request->validated('title'), $request->file('file'));
-
-        return response()->json($this->resource($photo), 201);
+        return $this->createdResponse(
+            $this->photoService->createInAlbum($albumId, (string) $request->validated('title'), $request->file('file'))
+        );
     }
 
     /** view/delete use the generic base actions; update needs its own
@@ -55,10 +51,20 @@ class PhotosController extends ApiController
      */
     public function update(int $id, PhotoUpdateRequest $request): JsonResource
     {
-        $photo = $this->photoService->findOrFail($id);
-        $this->requireMemberAccess('update', $photo);
+        return $this->updateResponse($id, $request->validated());
+    }
 
-        return $this->resource($this->photoService->update($id, $request->validated()));
+    /**
+     * The gate every album-nested action shares: the album must exist, be
+     * visible to the caller, and permit the ability being attempted. Photo
+     * permissions are checked against the *album* — that is what carries the
+     * ownership the implicit own-abilities are resolved from.
+     */
+    private function requireAlbumAccess(int $albumId, string $ability): void
+    {
+        $album = $this->photoService->findAlbumOrFail($albumId);
+        $this->requireVisibleAlbum($album);
+        $this->access->requireOn($ability, $album);
     }
 
     protected function accessResource(): string

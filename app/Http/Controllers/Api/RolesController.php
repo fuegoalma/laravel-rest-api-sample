@@ -31,26 +31,19 @@ class RolesController extends ApiController
 
     public function index(RoleSearchRequest $request): JsonResponse
     {
-        $this->requireCollectionAccess('index');
-
-        return $this->paginatedResponse($this->service->getAll($request->criteria()));
+        return $this->indexResponse($request->criteria());
     }
 
     public function store(RoleCreateRequest $request): JsonResponse
     {
         $this->requireCollectionAccess('create');
 
-        $role = $this->service->create($request->validated());
-
-        return response()->json($this->resource($role), 201);
+        return $this->createdResponse($this->service->create($request->validated()));
     }
 
     public function update(int $id, RoleUpdateRequest $request): JsonResource
     {
-        $role = $this->service->findOrFail($id);
-        $this->requireMemberAccess('update', $role);
-
-        return $this->resource($this->service->update($id, $request->validated()));
+        return $this->updateResponse($id, $request->validated());
     }
 
     /**

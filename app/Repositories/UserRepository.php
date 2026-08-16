@@ -2,12 +2,13 @@
 
 namespace App\Repositories;
 
+use App\Contracts\Repository\UserRepositoryInterface;
 use App\Models\User;
 
 /**
  * @extends BaseRepository<User>
  */
-class UserRepository extends BaseRepository
+class UserRepository extends BaseRepository implements UserRepositoryInterface
 {
     protected function modelClass(): string
     {
@@ -17,11 +18,6 @@ class UserRepository extends BaseRepository
     protected function viewRelations(): array
     {
         return ['albums'];
-    }
-
-    public function batchInsert(array $rows): void
-    {
-        $this->batchInsertRows($rows);
     }
 
     public function findByEmail(string $email): ?User

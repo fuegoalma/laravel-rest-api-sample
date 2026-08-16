@@ -2,19 +2,19 @@
 
 namespace App\Services;
 
+use App\Contracts\Repository\UserRepositoryInterface;
 use App\Contracts\Service\AuthServiceInterface;
 use App\Contracts\Service\JwtServiceInterface;
 use App\Contracts\Service\RefreshTokenServiceInterface;
 use App\Contracts\Service\UserServiceInterface;
 use App\DTOs\TokenResponse;
 use App\Models\User;
-use App\Repositories\UserRepository;
 use Illuminate\Auth\AuthenticationException;
 
 readonly class AuthService implements AuthServiceInterface
 {
     public function __construct(
-        private UserRepository $repository,
+        private UserRepositoryInterface $repository,
         private UserServiceInterface $userService,
         private RefreshTokenServiceInterface $refreshTokens,
         private JwtServiceInterface $jwt,

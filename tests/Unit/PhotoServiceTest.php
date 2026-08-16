@@ -6,8 +6,8 @@ use App\Exceptions\ImageProcessingException;
 use App\Models\Album;
 use App\Models\Photo;
 use App\Contracts\Service\ImageStorageInterface;
-use App\Repositories\AlbumRepository;
-use App\Repositories\PhotoRepository;
+use App\Contracts\Repository\AlbumRepositoryInterface;
+use App\Contracts\Repository\PhotoRepositoryInterface;
 use App\Services\PhotoService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -20,9 +20,9 @@ use Tests\AppTestCase;
  */
 class PhotoServiceTest extends AppTestCase
 {
-    private PhotoRepository $photos;
+    private PhotoRepositoryInterface $photos;
 
-    private AlbumRepository $albums;
+    private AlbumRepositoryInterface $albums;
 
     private ImageStorageInterface $storage;
 
@@ -33,12 +33,12 @@ class PhotoServiceTest extends AppTestCase
         // The album repository is only ever asked whether the album exists, so
         // it stays a stub; the other two are passed in per test by whichever
         // test actually verifies them.
-        $this->albums = $this->createStub(AlbumRepository::class);
-        $this->photos = $this->createStub(PhotoRepository::class);
+        $this->albums = $this->createStub(AlbumRepositoryInterface::class);
+        $this->photos = $this->createStub(PhotoRepositoryInterface::class);
         $this->storage = $this->createStub(ImageStorageInterface::class);
     }
 
-    private function service(?PhotoRepository $photos = null, ?ImageStorageInterface $storage = null): PhotoService
+    private function service(?PhotoRepositoryInterface $photos = null, ?ImageStorageInterface $storage = null): PhotoService
     {
         return new PhotoService($photos ?? $this->photos, $this->albums, $storage ?? $this->storage);
     }
@@ -60,7 +60,7 @@ class PhotoServiceTest extends AppTestCase
         $this->albumExists(1);
 
         $paginator = new LengthAwarePaginator([], 0, 20);
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->expects($this->once())
             ->method('getAllDP')
             ->with($this->callback(
@@ -75,7 +75,7 @@ class PhotoServiceTest extends AppTestCase
     {
         $this->albumMissing();
 
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->expects($this->never())->method('getAllDP');
 
         $this->expectException(NotFoundHttpException::class);
@@ -120,7 +120,7 @@ class PhotoServiceTest extends AppTestCase
         $this->albumExists(1);
         $this->storage->method('save')->willThrowException(new ImageProcessingException('bad image'));
 
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->expects($this->never())->method('save');
 
         $this->expectException(ValidationException::class);
@@ -156,7 +156,7 @@ class PhotoServiceTest extends AppTestCase
         $photo->file_name = 'p.webp';
         $photo->source = Photo::SOURCE_PHOTO;
 
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->method('findById')->with(1)->willReturn($photo);
         $photos->expects($this->once())->method('delete')->with($photo)->willReturn(true);
 
@@ -168,7 +168,7 @@ class PhotoServiceTest extends AppTestCase
 
     public function testDeleteThrowsNotFoundWhenPhotoMissing(): void
     {
-        $photos = $this->createMock(PhotoRepository::class);
+        $photos = $this->createMock(PhotoRepositoryInterface::class);
         $photos->method('findById')->with(99999)->willReturn(null);
         $photos->expects($this->never())->method('delete');
 

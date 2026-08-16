@@ -7,7 +7,7 @@ use App\Models\RefreshToken;
 use App\Models\User;
 use App\Contracts\Service\RefreshTokenServiceInterface;
 use App\Contracts\Service\UserServiceInterface;
-use App\Repositories\UserRepository;
+use App\Contracts\Repository\UserRepositoryInterface;
 use App\Services\AuthService;
 use App\Services\JwtService;
 use App\Services\RefreshTokenService;
@@ -20,7 +20,7 @@ use Tests\AppTestCase;
  */
 class AuthServiceTest extends AppTestCase
 {
-    private UserRepository $usersStub;
+    private UserRepositoryInterface $usersStub;
 
     private UserServiceInterface $userServiceStub;
 
@@ -34,7 +34,7 @@ class AuthServiceTest extends AppTestCase
 
         // Only the refresh-token collaborator is verified by every test; the
         // other two are stubs unless a test passes its own mock to service().
-        $this->usersStub = $this->createStub(UserRepository::class);
+        $this->usersStub = $this->createStub(UserRepositoryInterface::class);
         $this->userServiceStub = $this->createStub(UserServiceInterface::class);
         $this->refreshTokensMock = $this->createMock(RefreshTokenServiceInterface::class);
         $this->jwt = new JwtService(
@@ -43,7 +43,7 @@ class AuthServiceTest extends AppTestCase
         );
     }
 
-    private function service(?UserRepository $users = null, ?UserServiceInterface $userService = null): AuthService
+    private function service(?UserRepositoryInterface $users = null, ?UserServiceInterface $userService = null): AuthService
     {
         return new AuthService(
             $users ?? $this->usersStub,
@@ -57,7 +57,7 @@ class AuthServiceTest extends AppTestCase
 
     public function testLoginReturnsTokenPairForValidCredentials(): void
     {
-        $users = $this->createMock(UserRepository::class);
+        $users = $this->createMock(UserRepositoryInterface::class);
         $users->expects($this->once())
             ->method('findByEmail')
             ->with('john.doe@example.com')
@@ -80,7 +80,7 @@ class AuthServiceTest extends AppTestCase
 
     public function testLoginThrowsUnauthorizedForUnknownEmail(): void
     {
-        $users = $this->createMock(UserRepository::class);
+        $users = $this->createMock(UserRepositoryInterface::class);
         $users->expects($this->once())
             ->method('findByEmail')
             ->with('unknown@example.com')
@@ -94,7 +94,7 @@ class AuthServiceTest extends AppTestCase
 
     public function testLoginThrowsUnauthorizedForWrongPassword(): void
     {
-        $users = $this->createMock(UserRepository::class);
+        $users = $this->createMock(UserRepositoryInterface::class);
         $users->expects($this->once())
             ->method('findByEmail')
             ->willReturn($this->makeUser());
